@@ -46,11 +46,16 @@ import { useQuery } from '@tanstack/react-query';
 import QuickSnipesSavvyResults from '../components/deals/QuickSnipesSavvyResults';
 import {
   applyIntentPoolFallback,
-  buildSavvyPickReason,
   getConfidenceLabel,
   rankQuickSnipeListings,
   resolveQuickSnipesBestMove,
 } from '../lib/quickSnipesBestMove';
+import {
+  assessMarketEvidence,
+  buildSelectionReason,
+  NO_SUITABLE_BEST_MOVE_MESSAGE,
+  selectBestMove,
+} from '../lib/bestMoveSelection';
 import { buildSellerTrustEvidence, sellerTrustEvidenceSummary } from '../lib/sellerTrustEvidence';
 import { isBestMoveDisplayable } from '../lib/bestMoveListingValidation';
 import { auditQuickSnipes, auditBestMove } from '../lib/auditLog';
@@ -533,26 +538,28 @@ const LocalDeals = () => {
   );
 
   const localBestMove = useMemo(() => {
-    if (!quickSnipesRanked.length) return null;
-    const extraordinary = quickSnipesRanked.find((r) => r.extraordinary);
-    if (extraordinary) return null;
-    const top = quickSnipesRanked[0];
-    if (!top?.item) return null;
-    if (!isBestMoveDisplayable(top.item, { category: categoryId, query, requireTrust: true })) {
-      return null;
-    }
+    if (mode !== 'best_move') return null;
+    const selection = selectBestMove(visibleItems, { query, category: categoryId, liveTick });
+    const row = selection.ordered.find((candidate) =>
+      isBestMoveDisplayable(candidate.item, { requireTrust: true, log: false })
+    );
+    if (!row?.item) return null;
+    const trust = Number(row.item.trustScore);
     return {
-      item: top.item,
-      savings: top.savings,
-      savingsPct: top.savingsPct,
-      trustScore: Number(top.item.trustScore) || 0,
-      confidence: getConfidenceLabel(top.confidenceScore),
-      pickReason: buildSavvyPickReason(top, { isFallback: true }),
-      source: 'quick_snipes_relaxed',
-      isFallback: true,
-      extraordinary: false,
+      item: row.item,
+      savings: row.savings,
+      savingsPct: row.savingsPct,
+      trustScore: Number.isFinite(trust) ? trust : 0,
+      confidence: getConfidenceLabel(Number.isFinite(trust) ? trust : 0),
+      pickReason: buildSelectionReason(row, { isFallback: !row.genuine }),
+      source: row.genuine ? 'quick_snipes' : 'quick_snipes_relaxed',
+      isFallback: !row.genuine,
+      kind: row.genuine ? 'best_move' : 'closest',
+      extraordinary: Boolean(row.genuine && row.marketCredible && row.savingsPct >= 18),
+      marketCredible: row.marketCredible,
+      message: row.genuine ? '' : selection.message,
     };
-  }, [quickSnipesRanked, categoryId, query]);
+  }, [mode, visibleItems, categoryId, query, liveTick]);
 
   const needsExternalFallback =
     Boolean(query) &&
@@ -706,12 +713,18 @@ const LocalDeals = () => {
     return () => window.clearInterval(id);
   }, [liveActivities.length]);
 
-  const heroItem = quickSnipesHero?.item || fallbackBestMove?.item || null;
+  const heroItem =
+    mode === 'best_move'
+      ? localBestMove?.item || null
+      : quickSnipesHero?.item || fallbackBestMove?.item || null;
   const heroPrice = heroItem ? Number(heroItem.buyNowPrice ?? heroItem.currentBidPrice ?? heroItem.price ?? 0) : 0;
-  const heroMarket = heroItem ? Number(heroItem.marketValue ?? heroPrice * 1.16) : 0;
-  const heroSavings = Math.max(0, Math.round(heroMarket - heroPrice));
-  const heroWatchers = Math.max(1, Number(heroItem?.bidCount || 0));
-  const heroTime = Math.max(0, Number(heroItem?.secondsRemaining || 0) - liveTick);
+  const heroEvidence = heroItem ? assessMarketEvidence(heroItem) : null;
+  const heroSavings = heroEvidence?.credible ? Math.round(heroEvidence.savings) : null;
+  const heroBidCount = Number(heroItem?.bidCount);
+  const heroBidsKnown = heroItem != null && heroItem.bidCount != null && heroItem.bidCount !== '' && Number.isFinite(heroBidCount);
+  const heroSecondsRaw = Number(heroItem?.secondsRemaining);
+  const heroTimeKnown = Number.isFinite(heroSecondsRaw);
+  const heroTime = heroTimeKnown ? Math.max(0, heroSecondsRaw - liveTick) : null;
   const heroSellerLabel = heroItem
     ? sellerTrustEvidenceSummary(buildSellerTrustEvidence(heroItem))
     : 'Seller —';
@@ -798,13 +811,31 @@ const LocalDeals = () => {
               <div className="absolute inset-0 z-20 p-5 sm:p-7 flex flex-col justify-between">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="px-3 py-1 rounded-full text-xs font-black tracking-[0.14em] bg-rose-600/85 border border-rose-300/30">🔥 LIVE QUICK SNIPE</span>
+                  {mode === 'best_move' && localBestMove?.kind === 'best_move' ? (
+                    <span className="px-3 py-1 rounded-full text-xs font-black bg-amber-400/90 text-black">Best Move</span>
+                  ) : null}
+                  {mode === 'best_move' && localBestMove?.kind === 'closest' ? (
+                    <span className="px-3 py-1 rounded-full text-xs font-black bg-cyan-300/90 text-slate-950">Closest relevant option</span>
+                  ) : null}
                   <span className="px-3 py-1 rounded-full text-xs bg-slate-900/75 border border-white/20">{heroSellerLabel}</span>
-                  <span className="px-3 py-1 rounded-full text-xs bg-slate-900/75 border border-white/20">Only {heroWatchers} watchers</span>
+                  {heroBidsKnown ? (
+                    <span className="px-3 py-1 rounded-full text-xs bg-slate-900/75 border border-white/20">
+                      {heroBidCount} bid{heroBidCount === 1 ? '' : 's'}
+                    </span>
+                  ) : null}
                 </div>
                 <div>
                   <h2 className="text-3xl sm:text-5xl font-black text-white max-w-3xl drop-shadow-2xl">{heroItem.title}</h2>
-                  <p className="mt-2 text-xl sm:text-3xl font-black text-amber-300">SAVE ${heroSavings.toLocaleString()} RIGHT NOW</p>
-                  <p className="mt-1 text-lg text-slate-100">Ends in {fmtTime(heroTime)}</p>
+                  {heroSavings != null ? (
+                    <p className="mt-2 text-xl sm:text-3xl font-black text-amber-300">SAVE ${heroSavings.toLocaleString()} RIGHT NOW</p>
+                  ) : (
+                    <p className="mt-2 text-xl sm:text-3xl font-black text-slate-100">
+                      {heroPrice > 0 ? `$${Math.round(heroPrice).toLocaleString()}` : 'Price unavailable'}
+                    </p>
+                  )}
+                  {heroTimeKnown && heroItem.isAuction ? (
+                    <p className="mt-1 text-lg text-slate-100">Ends in {fmtTime(heroTime)}</p>
+                  ) : null}
                   <div className="mt-4 flex flex-wrap gap-3">
                     <button type="button" onClick={() => { onMeaningfulView(heroItem, 'hero_buy'); window.open(heroItem.itemWebUrl || heroItem.itemUrl, '_blank', 'noopener,noreferrer'); }} className="px-5 py-3 rounded-xl font-extrabold bg-gradient-to-r from-amber-300 to-orange-500 text-black">BUY NOW</button>
                     <button type="button" onClick={() => onMeaningfulView(heroItem, 'hero_watch')} className="px-5 py-3 rounded-xl font-bold border border-sky-300/50 bg-sky-500/20 text-sky-100">WATCH</button>
@@ -814,7 +845,11 @@ const LocalDeals = () => {
               </div>
             </>
           ) : (
-            <div className="h-[280px] flex items-center justify-center text-slate-300">Run a hunt to activate live hero deal.</div>
+            <div className="h-[280px] flex items-center justify-center text-slate-300 text-center px-6">
+              {mode === 'best_move' && hasSearchContext && !listings.isLoading && !(needsExternalFallback && externalFallbackQuery.isLoading)
+                ? NO_SUITABLE_BEST_MOVE_MESSAGE
+                : 'Run a hunt to activate live hero deal.'}
+            </div>
           )}
         </section>
 
@@ -856,6 +891,7 @@ const LocalDeals = () => {
               onMeaningfulView={onMeaningfulView}
               fallbackBestMove={fallbackBestMove}
               searchQuery={query}
+              category={categoryId}
             />
           ) : null}
         </section>

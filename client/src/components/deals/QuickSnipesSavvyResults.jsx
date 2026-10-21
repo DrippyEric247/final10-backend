@@ -7,6 +7,7 @@ import { hasAuthTokenForRanking } from '../../lib/serverListingRanking';
 import { SAVVY_SCOUT } from '../../config/savvyScoutBranding';
 import QuickSnipeSavvyRewards from './QuickSnipeSavvyRewards';
 import { getConfidenceLabel, rankQuickSnipeListings } from '../../lib/quickSnipesBestMove';
+import { buildSelectionReason, NO_SUITABLE_BEST_MOVE_MESSAGE, selectBestMove } from '../../lib/bestMoveSelection';
 import ListingCardImage from '../listings/ListingCardImage';
 import { NO_PERFECT_MATCH_MESSAGE } from '../../lib/bestMoveFallbackConfig';
 import { isBestMoveDisplayable, resolveDirectItemUrl } from '../../lib/bestMoveListingValidation';
@@ -203,8 +204,12 @@ function OpportunityCard({
   const { item, risky, savings, savingsPct } = scored;
   const price = Number(item.buyNowPrice ?? item.currentBidPrice ?? item.price ?? 0);
   const market = Number(item.marketValue ?? 0);
-  const seconds = Math.max(0, Number(item.secondsRemaining || 0) - liveTick);
-  const bids = Number(item.bidCount || 0);
+  const secondsRaw = Number(item.secondsRemaining);
+  const secondsKnown = Number.isFinite(secondsRaw);
+  const seconds = secondsKnown ? Math.max(0, secondsRaw - liveTick) : null;
+  const bidsRaw = Number(item.bidCount);
+  const bidsKnown = item.bidCount != null && item.bidCount !== '' && Number.isFinite(bidsRaw);
+  const showSavings = scored.marketCredible !== false && Number(savings) > 0 && Number.isFinite(Number(savingsPct));
   const badges = buildTrustBadges(item);
   const snipeTags = buildSnipeTags(scored);
   const url = resolveDirectItemUrl(item);
@@ -255,12 +260,18 @@ function OpportunityCard({
           ))}
         </div>
         <div className="absolute bottom-2 left-2 right-2 flex justify-between items-end gap-2">
-          <span className="text-[10px] font-black tracking-wider text-white/90 bg-black/50 px-2 py-1 rounded-md border border-white/10">
-            ENDS {fmtTime(seconds)}
-          </span>
-          <span className="text-[10px] font-black text-amber-200 bg-amber-500/15 px-2 py-1 rounded-md border border-amber-400/30">
-            {Math.max(1, bids)} watching
-          </span>
+          {item.isAuction && secondsKnown ? (
+            <span className="text-[10px] font-black tracking-wider text-white/90 bg-black/50 px-2 py-1 rounded-md border border-white/10">
+              ENDS {fmtTime(seconds)}
+            </span>
+          ) : (
+            <span />
+          )}
+          {bidsKnown ? (
+            <span className="text-[10px] font-black text-amber-200 bg-amber-500/15 px-2 py-1 rounded-md border border-amber-400/30">
+              {bidsRaw} bid{bidsRaw === 1 ? '' : 's'}
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -272,7 +283,7 @@ function OpportunityCard({
           {item.title}
         </h4>
         <div className="mt-3 text-xs text-slate-300 space-y-1.5">
-          {market > 0 ? (
+          {market > 0 && scored.marketCredible !== false ? (
             <div>
               <span className="text-slate-400">Market Value:</span>{' '}
               <span className="font-bold text-slate-100">{toMoney(market)}</span>
@@ -282,13 +293,22 @@ function OpportunityCard({
             <span className="text-slate-400">Current Price:</span>{' '}
             <span className="font-bold text-slate-100">{toMoney(price)}</span>
           </div>
-          <div className="text-emerald-300 font-black">
-            Est. savings: {toMoney(savings)}
-            {Number.isFinite(savingsPct) && savingsPct > 0 ? ` (${Math.round(savingsPct)}%)` : ''}
-          </div>
+          {showSavings ? (
+            <div className="text-emerald-300 font-black">
+              Est. savings: {toMoney(savings)}
+              {` (${Math.round(savingsPct)}%)`}
+            </div>
+          ) : isHero ? (
+            <div className="text-slate-400">Market comparison is not strong enough to estimate a discount.</div>
+          ) : null}
           <div className="mt-2">
             <SellerTrustEvidence listing={item} compact showDetailsToggle={false} />
           </div>
+          {isHero && scored.pickReason ? (
+            <div className="mt-3 text-xs leading-relaxed text-violet-100/95 border border-violet-400/25 bg-violet-500/10 rounded-lg px-3 py-2.5">
+              <strong className="text-violet-200">Why this is the Best Move:</strong> {scored.pickReason}
+            </div>
+          ) : null}
         </div>
 
         <QuickSnipeSavvyRewards item={item} effectiveSavings={savings} />
@@ -344,13 +364,15 @@ function BestMoveFallbackCard({
   const item = fallback?.item;
   if (!item) return null;
   const price = Number(item.buyNowPrice ?? item.currentBidPrice ?? item.price ?? 0);
-  const market = Number(item.marketValue ?? 0);
-  const savings = Number(fallback.savings) || Math.max(0, market - price);
-  const savingsPct = Number(fallback.savingsPct) || (market > 0 ? (savings / market) * 100 : 0);
+  const savings = fallback.marketCredible ? Number(fallback.savings) || 0 : 0;
+  const savingsPct = fallback.marketCredible ? Number(fallback.savingsPct) || 0 : 0;
   const confidence = fallback.confidence || getConfidenceLabel(fallback.confidenceScore ?? item.confidenceScore);
   const url = resolveDirectItemUrl(item);
-  const seconds = Math.max(0, Number(item.secondsRemaining || 0) - liveTick);
-  const bids = Math.max(1, Number(item.bidCount || 0));
+  const secondsRaw = Number(item.secondsRemaining);
+  const secondsKnown = Number.isFinite(secondsRaw);
+  const seconds = secondsKnown ? Math.max(0, secondsRaw - liveTick) : null;
+  const bidsRaw = Number(item.bidCount);
+  const bidsKnown = item.bidCount != null && item.bidCount !== '' && Number.isFinite(bidsRaw);
 
   return (
     <motion.article
@@ -384,19 +406,27 @@ function BestMoveFallbackCard({
           <h4 className="text-white font-bold text-lg leading-snug line-clamp-3">{item.title}</h4>
           <div className="mt-3 text-sm text-slate-300 space-y-1.5">
             <div><span className="text-slate-400">Price:</span> <span className="font-bold text-white">{toMoney(price)}</span></div>
-            <div className="text-emerald-300 font-black">
-              Est. savings: {toMoney(savings)}
-              {savingsPct > 0 ? ` (${Math.round(savingsPct)}%)` : ''}
-            </div>
+            {savings > 0 ? (
+              <div className="text-emerald-300 font-black">
+                Est. savings: {toMoney(savings)}
+                {` (${Math.round(savingsPct)}%)`}
+              </div>
+            ) : (
+              <div className="text-slate-400">Market comparison is not strong enough to estimate a discount.</div>
+            )}
             <div className="mt-2">
               <SellerTrustEvidence listing={item} compact showDetailsToggle={false} />
             </div>
-            <div><span className="text-slate-400">Ends in:</span> <span className="font-bold text-amber-200">{fmtTime(seconds)}</span></div>
-            <div><span className="text-slate-400">Activity:</span> <span className="font-bold text-amber-200">{bids} watching</span></div>
+            {item.isAuction && secondsKnown ? (
+              <div><span className="text-slate-400">Ends in:</span> <span className="font-bold text-amber-200">{fmtTime(seconds)}</span></div>
+            ) : null}
+            {bidsKnown ? (
+              <div><span className="text-slate-400">Bids:</span> <span className="font-bold text-amber-200">{bidsRaw}</span></div>
+            ) : null}
           </div>
           <div className="mt-3 text-xs leading-relaxed text-violet-100/95 border border-violet-400/25 bg-violet-500/10 rounded-lg px-3 py-2.5">
             <strong className="text-violet-200">Why Savvy Scout picked it:</strong>{' '}
-            {fallback.pickReason || 'Strongest composite score from savings, trust, seller reputation, and urgency.'}
+            {fallback.pickReason || NO_PERFECT_MATCH_MESSAGE}
           </div>
           <QuickSnipeSavvyRewards item={item} effectiveSavings={savings} />
           <div className="mt-4 flex flex-wrap gap-2">
@@ -460,6 +490,7 @@ export default function QuickSnipesSavvyResults({
   onMeaningfulView,
   fallbackBestMove = null,
   searchQuery = '',
+  category = '',
 }) {
   const [banner, setBanner] = useState('');
   const [showAllSnipes, setShowAllSnipes] = useState(false);
@@ -479,24 +510,65 @@ export default function QuickSnipesSavvyResults({
       ? fallbackBestMove
       : null;
   }, [fallbackBestMove]);
-  const heroDeal = ranked[0] || null;
-  const snipeDeals = ranked.slice(1);
+
+  const bestMoveView = useMemo(() => {
+    if (mode !== 'best_move') return null;
+    const selection = selectBestMove(items || [], { query: searchQuery, category, liveTick });
+    const ordered = selection.ordered.filter((row) =>
+      isBestMoveDisplayable(row.item, { requireTrust: true, log: false })
+    );
+    const heroRow = ordered.find((row) => row.genuine) || null;
+    const closestRow = heroRow ? null : ordered[0] || null;
+    const toCard = (row, isFallback) => ({
+      item: row.item,
+      savings: row.marketCredible ? row.savings : 0,
+      savingsPct: row.marketCredible ? row.savingsPct : 0,
+      risky: Boolean(row.risky),
+      marketCredible: Boolean(row.marketCredible),
+      pickReason: buildSelectionReason(row, { isFallback }),
+      confidenceScore: Number(row.item.trustScore) || 0,
+      confidence: getConfidenceLabel(Number(row.item.trustScore) || 0),
+    });
+    return {
+      hero: heroRow ? toCard(heroRow, false) : null,
+      closest: closestRow ? toCard(closestRow, true) : null,
+      others: ordered
+        .filter((row) => row !== heroRow && row !== closestRow)
+        .map((row) => toCard(row, !row.genuine)),
+      honestEmpty: !heroRow && !closestRow,
+    };
+  }, [mode, items, searchQuery, category, liveTick]);
+
+  const heroDeal = mode === 'best_move' ? bestMoveView?.hero || null : ranked[0] || null;
+  const snipeDeals = mode === 'best_move' ? bestMoveView?.others || [] : ranked.slice(1);
+  const closestFallback =
+    mode === 'best_move'
+      ? bestMoveView?.closest || (!items?.length ? displayFallback : null)
+      : null;
   const INITIAL_SNIPE_VISIBLE = 11;
   const visibleSnipes = showAllSnipes ? snipeDeals : snipeDeals.slice(0, INITIAL_SNIPE_VISIBLE);
   const hiddenSnipeCount = Math.max(0, snipeDeals.length - INITIAL_SNIPE_VISIBLE);
-  const showFallbackCard = ranked.length === 0 && Boolean(displayFallback?.item);
+  const showFallbackCard =
+    mode === 'best_move'
+      ? Boolean(closestFallback?.item)
+      : ranked.length === 0 && Boolean(displayFallback?.item);
+  const honestBestMoveEmpty = mode === 'best_move' && Boolean(bestMoveView?.honestEmpty) && !showFallbackCard;
 
-  const headerStats = useMemo(() => {
-    const n = ranked.length || (displayFallback?.item ? 1 : 0);
+  const headerPool =
+    mode === 'best_move' ? [heroDeal, closestFallback, ...snipeDeals].filter((row) => row?.item) : ranked;
+  const headerStats = (() => {
+    const n = headerPool.length;
     if (!n) return { count: 0, lowComp: false, searchStrength: null };
-    const lowBids = ranked.filter((r) => Number(r.item.bidCount || 0) <= 2).length;
-    const lowComp = lowBids / n >= 0.38;
+    const knownBids = headerPool.filter(
+      (r) => r.item.bidCount != null && r.item.bidCount !== '' && Number.isFinite(Number(r.item.bidCount))
+    );
+    const lowBids = knownBids.filter((r) => Number(r.item.bidCount) <= 2).length;
     return {
       count: n,
-      lowComp,
+      lowComp: knownBids.length > 0 && lowBids / knownBids.length >= 0.38,
       searchStrength: getSearchStrengthLabel(n),
     };
-  }, [ranked, displayFallback]);
+  })();
 
   const saveAlert = useCallback(async (item, alertQuery = '') => {
     try {
@@ -561,14 +633,18 @@ export default function QuickSnipesSavvyResults({
     );
   }
 
-  if (!ranked.length && !showFallbackCard) {
+  if (honestBestMoveEmpty || (!ranked.length && !showFallbackCard && !heroDeal)) {
     return (
       <div className="qscc-savvy-wrap qscc-glass rounded-2xl border border-violet-500/25 p-5 sm:p-8">
         <div className="rounded-2xl border border-slate-600/40 bg-slate-900/40 px-5 py-8 text-center">
           <div className="text-xs font-black tracking-[0.2em] uppercase text-violet-300 mb-2">Savvy Scout Report</div>
-          <h3 className="text-xl font-black text-white">Scout is still scanning.</h3>
+          <h3 className="text-xl font-black text-white">
+            {mode === 'best_move' ? NO_SUITABLE_BEST_MOVE_MESSAGE : 'Scout is still scanning.'}
+          </h3>
           <p className="text-sm text-slate-300 mt-2 max-w-lg mx-auto">
-            Try another category or create an alert — Savvy Scout will notify you when a strong deal appears.
+            {mode === 'best_move'
+              ? 'Unrelated listings are not labeled as your Best Move. Try a more specific search, or create an alert for the next relevant deal.'
+              : 'Try another category or create an alert — Savvy Scout will notify you when a strong deal appears.'}
           </p>
         </div>
       </div>
@@ -634,7 +710,7 @@ export default function QuickSnipesSavvyResults({
 
       {showFallbackCard ? (
         <BestMoveFallbackCard
-          fallback={displayFallback}
+          fallback={mode === 'best_move' ? closestFallback : displayFallback}
           liveTick={liveTick}
           onMeaningfulView={onMeaningfulView}
           saveAlert={saveAlert}
@@ -694,6 +770,8 @@ export default function QuickSnipesSavvyResults({
             </div>
           ) : null}
         </section>
+      ) : mode === 'best_move' && (heroDeal || closestFallback) && snipeDeals.length === 0 ? (
+        <p className="text-sm text-slate-300 text-center py-2">1 relevant opportunity matches this search.</p>
       ) : ranked.length === 1 ? (
         <p className="text-sm text-slate-300 text-center py-2">1 opportunity found — scout is widening the search for more.</p>
       ) : null}
