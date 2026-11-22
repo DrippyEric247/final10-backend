@@ -414,6 +414,7 @@ app.use('/api/flip-rewards', flipRewardsRoutes);
 app.use('/api/market-value', marketValueRoutes);
 app.use('/api/savvy-market', savvyMarketRoutes);
 app.use('/api/analytics', analyticsIngestRoutes);
+app.use('/api/universe-demo', require('./routes/universeDemoAnalytics'));
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/scout-missions', require('./routes/scoutMissions'));
 app.use('/api/contracts', require('./routes/contractsRoutes'));
