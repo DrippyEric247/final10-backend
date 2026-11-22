@@ -134,6 +134,8 @@ import ScoutFlightHallOfChampions from './pages/ScoutFlightHallOfChampions';
 import Final10Slogan from './components/branding/Final10Slogan';
 import NotFound from './pages/NotFound';
 import TripEssentialsPage from './pages/TripEssentialsPage';
+import UniverseDemoPage from './universeDemo/UniverseDemoPage';
+import UniverseDemoReportPage from './universeDemo/UniverseDemoReportPage';
 import './styles/SavvyScoutMissions.css';
 import './styles/final10Branding.css';
 import './styles/scoutFlightGameplayFocus.css';
@@ -179,6 +181,7 @@ const ONBOARDING_EXEMPT_PREFIXES = [
   "/c/",
   "/watch/",
   "/trip-essentials",
+  "/savvy-universe",
 ];
 
 function OnboardingRedirect() {
@@ -211,6 +214,7 @@ export default function App() {
   const location = useLocation();
   const isOnboardingRoute = /^\/onboarding\b/.test(location.pathname);
   const isSavvyWatchRoute = /^\/watch\b/.test(location.pathname);
+  const isUniverseDemoRoute = /^\/savvy-universe\b/.test(location.pathname);
   const isSavvyWatchOverlayRoute = /^\/watch\/[^/]+\/overlay\/?$/.test(location.pathname);
   const isMinimalChromeRoute = isSavvyWatchRoute || isOnboardingRoute;
   const onboardingComplete = user ? hasCompletedOnboarding(onboardingUserId(user)) : true;
@@ -290,36 +294,36 @@ export default function App() {
         <OnboardingRedirect />
         {/* Auth Debugger is strictly a development aid and must not
             render in production builds or for App Store reviewers. */}
-        {process.env.NODE_ENV !== 'production' ? <AuthDebugger /> : null}
-        {process.env.NODE_ENV !== 'production' ? <DevOverridePanel /> : null}
-        {process.env.NODE_ENV !== 'production' ? <DevModeBadge /> : null}
+        {process.env.NODE_ENV !== 'production' && !isUniverseDemoRoute ? <AuthDebugger /> : null}
+        {process.env.NODE_ENV !== 'production' && !isUniverseDemoRoute ? <DevOverridePanel /> : null}
+        {process.env.NODE_ENV !== 'production' && !isUniverseDemoRoute ? <DevModeBadge /> : null}
         
         {/* Use the new Navigation component */}
-        {!isSavvyWatchRoute ? <Navigation /> : null}
-        {!isSavvyWatchRoute ? <MobileMoreMenuOverlay /> : null}
-        {!isMinimalChromeRoute ? <SavvyScoutUpdatingCard /> : null}
-        {!isMinimalChromeRoute ? <UniversalBoostProgressBar /> : null}
-        {!isSavvyWatchOverlayRoute ? <Final10RewardHost /> : null}
-        {!isSavvyWatchOverlayRoute ? <LiveEventsHost /> : null}
-        {!isSavvyWatchOverlayRoute ? <EventActivationHost /> : null}
-        {!isSavvyWatchOverlayRoute ? <ProgressionRecapHost /> : null}
-        {!isSavvyWatchOverlayRoute ? <CallingCardUnlockCeremony /> : null}
-        {!isSavvyWatchOverlayRoute ? <CamoLockerHost /> : null}
-        {!isSavvyWatchOverlayRoute ? <ContractsHost /> : null}
-        {!isSavvyWatchOverlayRoute ? <SmartCoachHost enabled={Boolean(user)} /> : null}
-        {!isSavvyWatchOverlayRoute ? <SavvyScoutVoiceHost /> : null}
-        {!isSavvyWatchOverlayRoute ? <ProgressionCelebrationHost /> : null}
-        {!isSavvyWatchOverlayRoute ? <InventoryActivationHost /> : null}
-        {!isSavvyWatchOverlayRoute ? <Final10SideAssistant /> : null}
-        {!isSavvyWatchOverlayRoute ? <TourHost enabled={showPostOnboardingFtue} /> : null}
-        {user && !isSavvyWatchRoute ? <TabJourneyPanel /> : null}
-        {user && !isSavvyWatchRoute ? <PartyDock /> : null}
-        {user && !isSavvyWatchRoute ? <EventsFloatingTab /> : null}
-        {!isSavvyWatchOverlayRoute ? (
+        {!isSavvyWatchRoute && !isUniverseDemoRoute ? <Navigation /> : null}
+        {!isSavvyWatchRoute && !isUniverseDemoRoute ? <MobileMoreMenuOverlay /> : null}
+        {!isMinimalChromeRoute && !isUniverseDemoRoute ? <SavvyScoutUpdatingCard /> : null}
+        {!isMinimalChromeRoute && !isUniverseDemoRoute ? <UniversalBoostProgressBar /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <Final10RewardHost /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <LiveEventsHost /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <EventActivationHost /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <ProgressionRecapHost /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <CallingCardUnlockCeremony /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <CamoLockerHost /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <ContractsHost /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <SmartCoachHost enabled={Boolean(user)} /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <SavvyScoutVoiceHost /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <ProgressionCelebrationHost /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <InventoryActivationHost /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <Final10SideAssistant /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <TourHost enabled={showPostOnboardingFtue} /> : null}
+        {user && !isSavvyWatchRoute && !isUniverseDemoRoute ? <TabJourneyPanel /> : null}
+        {user && !isSavvyWatchRoute && !isUniverseDemoRoute ? <PartyDock /> : null}
+        {user && !isSavvyWatchRoute && !isUniverseDemoRoute ? <EventsFloatingTab /> : null}
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? (
           <SavvyFirstRunExperience user={showPostOnboardingFtue ? user : null} />
         ) : null}
-        {!isSavvyWatchOverlayRoute ? <SavvyInteractiveDemos enabled={showPostOnboardingFtue} /> : null}
-        {showStartupBoot && !isOnboardingRoute ? (
+        {!isSavvyWatchOverlayRoute && !isUniverseDemoRoute ? <SavvyInteractiveDemos enabled={showPostOnboardingFtue} /> : null}
+        {showStartupBoot && !isOnboardingRoute && !isUniverseDemoRoute ? (
           <StartupBootSequence
             appName="Final10"
             durationMs={1450}
@@ -338,7 +342,7 @@ export default function App() {
         ) : null}
 
         {/* Keep the existing header for login/logout */}
-        {!isSavvyWatchRoute ? (
+        {!isSavvyWatchRoute && !isUniverseDemoRoute ? (
         <header className="nav container app-auth-header">
           <div className="app-auth-header-inner flex items-center justify-between px-6 py-4">
             {/* FINAL10 APP Logo */}
@@ -379,7 +383,7 @@ export default function App() {
         </header>
         ) : null}
 
-      <main className={`container max-w-[100vw] px-4 sm:px-6 overflow-x-clip ${isSavvyWatchRoute ? 'pb-4' : 'pb-[max(5rem,calc(env(safe-area-inset-bottom,0px)+4.5rem))]'}`}>
+      <main className={`container max-w-[100vw] px-4 sm:px-6 overflow-x-clip ${isSavvyWatchRoute || isUniverseDemoRoute ? 'pb-4' : 'pb-[max(5rem,calc(env(safe-area-inset-bottom,0px)+4.5rem))]'}`}>
         <AppErrorBoundary>
         <Routes>
           {/* Public */}
@@ -394,6 +398,7 @@ export default function App() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/auth/social" element={<SocialAuthCallback />} />
           <Route path="/trip-essentials" element={<TripEssentialsPage />} />
+          <Route path="/savvy-universe" element={<UniverseDemoPage />} />
           <Route path="/deal/:dealId" element={<DealDetail />} />
           <Route path="/auctions" element={<Auctions />} />
           <Route path="/auction/:id" element={<AuctionDetail />} />
@@ -788,6 +793,14 @@ export default function App() {
           }
         />
         <Route
+          path="/admin/universe-demo"
+          element={
+            <InternalRoute allowedRoles={["admin", "superadmin", "owner"]}>
+              <UniverseDemoReportPage />
+            </InternalRoute>
+          }
+        />
+        <Route
           path="/growth-levers"
           element={
             <InternalRoute allowedRoles={["admin", "superadmin", "owner"]}>
@@ -819,16 +832,17 @@ export default function App() {
         </Routes>
         </AppErrorBoundary>
       </main>
-      <footer className="container px-6 pb-8 text-sm text-gray-400">
+      {!isUniverseDemoRoute ? <footer className="container px-6 pb-8 text-sm text-gray-400">
         <Final10Slogan variant="footer" as="p" className="mb-3 text-center md:text-left" />
         <div className="flex flex-wrap gap-4 border-t border-gray-800 pt-4">
           <Link to="/privacy" className="hover:text-gray-200">Privacy</Link>
           <Link to="/terms" className="hover:text-gray-200">Terms</Link>
           <Link to="/support" className="hover:text-gray-200">Support</Link>
+          <Link to="/savvy-universe" className="hover:text-gray-200">Savvy Universe Demo</Link>
           {user ? <Link to="/delete-account" className="hover:text-red-300">Delete Account</Link> : null}
           {user ? <Link to="/mission-log" className="hover:text-gray-200">Mission Log</Link> : null}
         </div>
-      </footer>
+      </footer> : null}
     </div>
       </MoreMenuProvider>
       </AppAudioProvider>
