@@ -1,0 +1,74 @@
+.ssm-panel {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  background: rgba(12, 10, 28, 0.72);
+  color: #e6e9ff;
+}
+
+.ssm-kicker {
+  margin: 0;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 11px;
+  color: #fbbf24;
+}
+
+.ssm-head h2 {
+  margin: 4px 0 8px;
+  font-size: 22px;
+}
+
+.ssm-status {
+  font-weight: 700;
+  color: #ddd6fe;
+}
+
+.ssm-message,
+.ssm-age,
+.ssm-error {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #c7c9e6;
+}
+
+.ssm-error {
+  color: #fecaca;
+}
+
+.ssm-benchmark {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.12);
+  color: #fde68a;
+  font-size: 13px;
+}
+
+.ssm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.ssm-list {
+  padding-left: 18px;
+}
+
+.ssm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  margin-top: 12px;
+}
+
+.ssm-actions button,
+.ssm-actions input {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e6e9ff;
+  padding: 8px 10px;
+}
