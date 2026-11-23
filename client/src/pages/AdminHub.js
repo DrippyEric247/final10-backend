@@ -19,6 +19,7 @@ const ADMIN_LINKS = [
   { label: "Production readiness", path: "/production-readiness", description: "Launch checklist" },
   { label: "Savvy Watch", path: "/admin/savvy-watch", description: "Live stream events, QR, live codes, competitions" },
   { label: "Best Buy Integration", path: "/admin/best-buy-integration", description: "Phase 1 — Best Buy API search, Open Box, eBay compare (admin only)" },
+  { label: "Market Discovery", path: "/admin/market-discovery", description: "Savvy Scout Market Discovery V0.1 beta test panel" },
   { label: "Events Hub (admin QA)", path: "/events", description: "Live drops, Savvy Sale, Scout Support testing" },
 ];
 

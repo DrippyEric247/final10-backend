@@ -79,6 +79,7 @@ import ShieldDashboard from "./pages/ShieldDashboard"; // superadmin only
 import OwnerControlPanel from "./pages/OwnerControlPanel"; // superadmin only
 import AdminHub from "./pages/AdminHub";
 import BestBuyIntegrationPage from "./pages/admin/BestBuyIntegrationPage";
+import MarketDiscoveryAdminPage from "./pages/admin/MarketDiscoveryAdminPage";
 import ProductionReadinessPage from "./pages/ProductionReadinessPage"; // internal planning
 import LaunchKPIDashboard from "./pages/LaunchKPIDashboard"; // internal KPI dashboard
 import GrowthLeversDashboard from "./pages/GrowthLeversDashboard"; // internal growth lever system
@@ -725,6 +726,14 @@ export default function App() {
           element={
             <InternalRoute allowedRoles={["admin", "superadmin", "owner"]}>
               <BestBuyIntegrationPage />
+            </InternalRoute>
+          }
+        />
+        <Route
+          path="/admin/market-discovery"
+          element={
+            <InternalRoute allowedRoles={["admin", "superadmin", "owner"]}>
+              <MarketDiscoveryAdminPage />
             </InternalRoute>
           }
         />
