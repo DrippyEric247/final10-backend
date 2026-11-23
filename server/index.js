@@ -239,6 +239,7 @@ const partyRoutes = require('./routes/parties');
 const subscribeRoutes = require('./routes/subscribe');
 const flipRewardsRoutes = require('./routes/flipRewards');
 const marketValueRoutes = require('./routes/marketValue');
+const savvyMarketRoutes = require('./routes/savvyMarketRoutes');
 const analyticsIngestRoutes = require('./routes/analyticsIngest');
 const notificationsRoutes = require('./routes/notifications');
 const { runSavvyScoutAlertScan } = require('./services/savvyScoutAlertScanner');
@@ -411,6 +412,7 @@ app.use('/api/parties', partyRoutes);
 app.use('/api/subscribe', subscribeRoutes);
 app.use('/api/flip-rewards', flipRewardsRoutes);
 app.use('/api/market-value', marketValueRoutes);
+app.use('/api/savvy-market', savvyMarketRoutes);
 app.use('/api/analytics', analyticsIngestRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/scout-missions', require('./routes/scoutMissions'));
@@ -601,6 +603,9 @@ async function onMongoConnected() {
     });
   });
   console.log('⏰ Alert email retry worker enabled (every 2m, distributed lease).');
+
+  const { startSavvyMarketBackground } = require('./services/savvyMarket/bootstrap');
+  startSavvyMarketBackground({ cron, withJobLease });
 
   if (
     isProduction() &&
