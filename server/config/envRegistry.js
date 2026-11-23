@@ -34,6 +34,14 @@ const SERVER_ENV_REGISTRY = [
   { name: 'FINAL10_REQUIRE_EBAY_APP_CREDENTIALS', scope: 'server', requirement: 'optional', secret: false, prod: true, consumer: 'envValidation', failure: 'Boot exit if eBay keys missing when true' },
   { name: 'OWNER_GRANT_SECRET', scope: 'server', requirement: 'optional', secret: true, prod: true, consumer: 'owner bootstrap', failure: 'Bootstrap grant routes unavailable' },
   { name: 'SHIELD_WEBHOOK_SECRET', scope: 'server', requirement: 'optional', secret: true, prod: true, consumer: 'shield', failure: 'Weak default blocked in production boot (Wave 7)' },
+  { name: 'SAVVY_MARKET_MONGODB_URI', scope: 'server', requirement: 'optional', secret: true, prod: true, consumer: 'savvyMarket', failure: 'Market Discovery refuses to start without a separate database' },
+  { name: 'SAVVY_MARKET_DISCOVERY_ENABLED', scope: 'server', requirement: 'optional', secret: false, prod: true, consumer: 'savvyMarket', failure: 'Market Discovery stays off' },
+  { name: 'SAVVY_MARKET_DISCOVERY_WORKER', scope: 'server', requirement: 'optional', secret: false, prod: true, consumer: 'savvyMarket', failure: 'Research jobs stay queued' },
+  { name: 'SAVVY_MARKET_DISCOVERY_SCHEDULER', scope: 'server', requirement: 'optional', secret: false, prod: true, consumer: 'savvyMarket', failure: 'Weekly refresh does not run' },
+  { name: 'SAVVY_MARKET_RESEARCH_PROVIDER', scope: 'server', requirement: 'optional', secret: false, prod: true, consumer: 'savvyMarket', failure: 'Auto-selects eBay, then Best Buy, then Brave' },
+  { name: 'SAVVY_MARKET_BRAVE_API_KEY', scope: 'server', requirement: 'optional', secret: true, prod: true, consumer: 'savvyMarket', failure: 'Brave Search provider stays off' },
+  { name: 'SAVVY_MARKET_LODGING_API_KEY', scope: 'server', requirement: 'optional', secret: true, prod: true, consumer: 'savvyMarket', failure: 'No hotel rates; lodging adapter is not implemented' },
+  { name: 'SAVVY_MARKET_PAGE_FETCH', scope: 'server', requirement: 'optional', secret: false, prod: true, consumer: 'savvyMarket', failure: 'Page inspection stays disabled' },
 ];
 
 const CLIENT_ENV_REGISTRY = [

@@ -4,6 +4,7 @@ const { isSavvyWatchEnabled, isSavvyWatchAdminOnly } = require('./savvyWatchConf
 const { isSavvyPredictionsEnabled, isSavvyPredictionsAdminOnly } = require('./savvyPredictionsConfig');
 const { isSavvyCoreEnabled, isSavvyCoreExternalWritesEnabled } = require('./savvyCoreConfig');
 const { isSavvyCoreProofEnabled } = require('./savvyCoreProofConfig');
+const { isSavvyMarketDiscoveryEnabled } = require('./savvyMarketDiscoveryConfig');
 
 function getPublicConfig() {
   return {
@@ -21,6 +22,7 @@ function getPublicConfig() {
     savvyCoreEnabled: isSavvyCoreEnabled(),
     savvyCoreExternalWritesEnabled: isSavvyCoreExternalWritesEnabled(),
     savvyCoreProofEnabled: isSavvyCoreProofEnabled(),
+    savvyMarketDiscoveryEnabled: isSavvyMarketDiscoveryEnabled(),
     version: 'v1',
   };
 }
