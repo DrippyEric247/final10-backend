@@ -47,7 +47,7 @@ describe("savvy universe progression demo", () => {
   });
 
   it("does not invent a completed redemption in the progression review", () => {
-    let state = demoReduce(createDemoState(1), { type: "goto", stepIndex: 6, at: 1 });
+    let state = demoReduce(createDemoState(1), { type: "goto", stepIndex: 7, at: 1 });
     state = demoReduce(state, { type: "challenge-activity", id: "plan", at: 2 });
     state = demoReduce(state, { type: "challenge-multiplier", multiplier: 1, at: 3 });
     state = demoReduce(state, { type: "challenge-apply", at: 4 });
@@ -61,7 +61,7 @@ describe("savvy universe progression demo", () => {
   });
 
   it("reports the starting rank even when earlier activities already crossed Silver", () => {
-    let state = demoReduce(createDemoState(1), { type: "goto", stepIndex: 6, at: 1 });
+    let state = demoReduce(createDemoState(1), { type: "goto", stepIndex: 7, at: 1 });
     ["deal", "food", "plan", "stay"].forEach((id, index) => {
       state = demoReduce(state, { type: "journey", id, at: 2 + index });
     });

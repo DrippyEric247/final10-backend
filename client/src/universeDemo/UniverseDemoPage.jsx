@@ -29,6 +29,7 @@ import {
   writeDemoState,
 } from "./engine";
 import ProgressionStage from "./ProgressionStage";
+import Ps5ValueComparisonStage from "./Ps5ValueComparisonStage";
 import { evaluateScout } from "./scout";
 import "./universeDemo.css";
 
@@ -378,6 +379,9 @@ function StageBody({ state, dispatch, now, tryApp }) {
         ))}
       </div>
     );
+  }
+  if (step.id === "value-lens") {
+    return <Ps5ValueComparisonStage state={state} dispatch={dispatch} />;
   }
   if (step.id === "final10") {
     const elapsed = state.startedAt ? Math.floor((now - state.startedAt) / 1000) : 0;

@@ -411,6 +411,41 @@
   }
 }
 
+.sud-ps5 .sud-paths {
+  flex-wrap: wrap;
+}
+
+.sud-prefs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.sud-pref {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  font-size: 0.92rem;
+  max-width: 18rem;
+}
+
+.sud-ps5-card.is-pick {
+  border-color: rgba(255, 209, 102, 0.75);
+  box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.35);
+}
+
+.sud-small {
+  font-size: 0.86rem;
+  color: var(--sud-dim);
+}
+
+@media (max-width: 640px) {
+  .sud-pref {
+    max-width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sud-jump span,
   .sud-confetti,

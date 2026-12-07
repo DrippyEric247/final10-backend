@@ -8,7 +8,7 @@ export const DEMO_STORAGE_KEY = "eyespy_public_demo_v1";
 export const STARTING_BALANCE = 250;
 export const COMPLETION_BONUS = 1000;
 export const POINTS_PER_ILLUSTRATIVE_DOLLAR = 100;
-export const ESTIMATED_MINUTES = 14;
+export const ESTIMATED_MINUTES = 16;
 export const TRIP_ID = "SVY-DEMO-10482";
 
 export const STEPS = [
@@ -51,6 +51,17 @@ export const STEPS = [
     help: "Filter to low competition, open a listing, then press Simulate Quick Snipe. No bid leaves this demo.",
     videoTitle: "Walkthrough: simulated Final10",
     award: { key: "step:final10", amount: 30, label: "Finished the Final10 demonstration" },
+  },
+  {
+    id: "value-lens",
+    title: "Check Savvy value",
+    headline: "The savviest value is not always the lowest price.",
+    summary:
+      "Compare demonstration PlayStation 5 options through two respected buyer paths — strict savings or long-term benefits — and see why Savvy changes the recommendation.",
+    checklist: "Switch paths, adjust demo preferences, and confirm the recommendation for your priorities.",
+    help: "Try both paths. Neither assumes income — only what you prioritize right now.",
+    videoTitle: "Walkthrough: demo value comparison",
+    award: { key: "step:value-lens", amount: 35, label: "Compared demo value across buyer paths" },
   },
   {
     id: "points",

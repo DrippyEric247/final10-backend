@@ -23,6 +23,7 @@ import {
   rankTransition,
   rewardBreakdown,
 } from "./progressionModel";
+import { VALUE_PREF_DEFAULTS } from "./ps5ValueCompare";
 
 export { DEMO_STORAGE_KEY, STARTING_BALANCE, COMPLETION_BONUS };
 
@@ -65,6 +66,13 @@ export function createDemoState(now = 0) {
     challengeActivity: null,
     challengeMultiplier: 1,
     challengeApplied: false,
+    buyerPath: "savings",
+    valuePrefs: {
+      savings: { ...VALUE_PREF_DEFAULTS.savings },
+      benefits: { ...VALUE_PREF_DEFAULTS.benefits },
+    },
+    valueCompared: false,
+    valuePathsTried: [],
   };
 }
 
@@ -163,6 +171,13 @@ export function normalizeDemoState(raw) {
     challengeActivity: CHALLENGE_ACTIVITIES.some((item) => item.id === raw.challengeActivity) ? raw.challengeActivity : null,
     challengeMultiplier: [1, 1.5, 2, 3].includes(raw.challengeMultiplier) ? raw.challengeMultiplier : 1,
     challengeApplied: raw.challengeApplied === true,
+    buyerPath: raw.buyerPath === "benefits" ? "benefits" : "savings",
+    valuePrefs: {
+      savings: { ...VALUE_PREF_DEFAULTS.savings, ...(raw.valuePrefs?.savings || {}) },
+      benefits: { ...VALUE_PREF_DEFAULTS.benefits, ...(raw.valuePrefs?.benefits || {}) },
+    },
+    valueCompared: raw.valueCompared === true,
+    valuePathsTried: asIdList(raw.valuePathsTried, ["savings", "benefits"]),
   };
 }
 
@@ -238,6 +253,10 @@ export function blockReason(stepId, state) {
       return state.appsOpened.length >= 1 ? "" : "Open at least one application card.";
     case "final10":
       return state.snipeId ? "" : "Run Simulate Quick Snipe on a low-competition demonstration listing.";
+    case "value-lens":
+      return state.valueCompared && state.valuePathsTried.length >= 1
+        ? ""
+        : "Compare demo PS5 options and press the confirmation button when the recommendation matches your priorities.";
     case "points":
       return state.activities.length >= 1 ? "" : "Complete at least one simulated qualifying activity.";
     case "progression":
@@ -330,8 +349,25 @@ export function buildReview(stepId, state) {
         ? "Quick Snipe here only records demo interest. No bid was sent to a marketplace, and the sample bid did not change."
         : "No Quick Snipe was recorded.",
       connects: ["Final10", "Savvy Points"],
-      next: "Add that activity to the shared demo points balance.",
+      next: "See how the same product can have different “best” answers depending on your priorities.",
       reminders: ["Bidder counts, prices, and countdowns are demonstration data."],
+    };
+  }
+
+  if (stepId === "value-lens") {
+    const paths = state.valuePathsTried.length ? state.valuePathsTried : [state.buyerPath];
+    return {
+      ...base,
+      selected: paths.map((id) => (id === "benefits" ? "Maximize benefits & long-term value" : "Maximize savings")),
+      accomplished: "You compared demonstration PS5 options under at least one buyer path.",
+      meaning:
+        "Recommendations used demo asking prices and illustrative seller signals only. No verified sale history or forecasts were claimed.",
+      connects: ["Final10", "Savvy Trust", "Savvy Core", "EyeSpySavvy"],
+      next: "Earn illustrative Savvy Points in the demo wallet.",
+      reminders: [
+        "Check Savvy First — compare evidence, benefits, and total cost before you buy.",
+        "Live Final10 can use real Browse asking prices; this station stays synthetic on purpose.",
+      ],
     };
   }
 
@@ -500,6 +536,27 @@ export function demoReduce(state, action) {
       );
       return next.snipeId === listing.id ? { ...next, snipeId: listing.id } : next;
     }
+    case "buyer-path": {
+      const path = action.path === "benefits" ? "benefits" : "savings";
+      const tried = state.valuePathsTried.includes(path) ? state.valuePathsTried : [...state.valuePathsTried, path];
+      return { ...state, buyerPath: path, valuePathsTried: tried, lastInputAt: at, blockMessage: "" };
+    }
+    case "value-pref": {
+      const path = action.path === "benefits" ? "benefits" : "savings";
+      const key = String(action.key || "").slice(0, 40);
+      if (!key) return state;
+      return {
+        ...state,
+        valuePrefs: {
+          ...state.valuePrefs,
+          [path]: { ...state.valuePrefs[path], [key]: action.value === true },
+        },
+        lastInputAt: at,
+        blockMessage: "",
+      };
+    }
+    case "value-compared":
+      return { ...state, valueCompared: true, lastInputAt: at, blockMessage: "" };
     case "activity": {
       const activity = ACTIVITIES.find((item) => item.id === action.id);
       if (!activity || state.activities.includes(activity.id)) return { ...state, lastInputAt: at };
