@@ -65,3 +65,7 @@ ehthumbs.db
 
 # Generated audit output (not used by app, tests, or deployment)
 scripts/audit-live-output.json
+
+# Local MCP intelligence staging (keep directory only)
+staging/savvy-scout-intelligence/*
+!staging/savvy-scout-intelligence/.gitkeep

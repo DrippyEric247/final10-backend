@@ -135,6 +135,7 @@ import ScoutFlightHallOfChampions from './pages/ScoutFlightHallOfChampions';
 import Final10Slogan from './components/branding/Final10Slogan';
 import NotFound from './pages/NotFound';
 import UniverseDemoPage from './universeDemo/UniverseDemoPage';
+import ScoutCardsPrototypePage from "./pages/ScoutCardsPrototypePage";
 import UniverseDemoReportPage from './universeDemo/UniverseDemoReportPage';
 import './styles/SavvyScoutMissions.css';
 import './styles/final10Branding.css';
@@ -181,6 +182,7 @@ const ONBOARDING_EXEMPT_PREFIXES = [
   "/c/",
   "/watch/",
   "/savvy-universe",
+  "/scout-cards-prototype",
 ];
 
 function OnboardingRedirect() {
@@ -213,7 +215,7 @@ export default function App() {
   const location = useLocation();
   const isOnboardingRoute = /^\/onboarding\b/.test(location.pathname);
   const isSavvyWatchRoute = /^\/watch\b/.test(location.pathname);
-  const isUniverseDemoRoute = /^\/savvy-universe\b/.test(location.pathname);
+  const isUniverseDemoRoute = /^\/(savvy-universe|scout-cards-prototype)\b/.test(location.pathname);
   const isSavvyWatchOverlayRoute = /^\/watch\/[^/]+\/overlay\/?$/.test(location.pathname);
   const isMinimalChromeRoute = isSavvyWatchRoute || isOnboardingRoute;
   const onboardingComplete = user ? hasCompletedOnboarding(onboardingUserId(user)) : true;
@@ -397,6 +399,7 @@ export default function App() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/auth/social" element={<SocialAuthCallback />} />
           <Route path="/savvy-universe" element={<UniverseDemoPage />} />
+          <Route path="/scout-cards-prototype" element={<ScoutCardsPrototypePage />} />
           <Route path="/deal/:dealId" element={<DealDetail />} />
           <Route path="/auctions" element={<Auctions />} />
           <Route path="/auction/:id" element={<AuctionDetail />} />

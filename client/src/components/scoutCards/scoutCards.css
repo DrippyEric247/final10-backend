@@ -1,0 +1,246 @@
+/* Scout Deal Cards V1 — purple/gold Final10 collectible styling */
+
+.scout-cards-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+.scout-cards-badge {
+  display: inline-block;
+  font-size: 0.65rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #c4b5fd;
+  border: 1px solid rgba(167, 139, 250, 0.45);
+  border-radius: 999px;
+  padding: 0.2rem 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.scout-deal-card-scene {
+  perspective: 1200px;
+  width: min(100%, 360px);
+  margin: 0 auto;
+}
+
+.scout-deal-card {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4.2;
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.4, 0.2, 0.2, 1);
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+
+.scout-deal-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.scout-deal-card-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  border-radius: 1rem;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+.scout-deal-card-face--front {
+  background: linear-gradient(160deg, #1a1033 0%, #0d0618 55%, #12082a 100%);
+}
+
+.scout-deal-card-face--back {
+  transform: rotateY(180deg);
+  background: linear-gradient(165deg, #140a28 0%, #0a0514 100%);
+  padding: 1rem;
+  font-size: 0.78rem;
+  color: #e9e4ff;
+  overflow-y: auto;
+}
+
+.scout-deal-card-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: 1rem;
+  pointer-events: none;
+  border: 3px solid var(--rarity-edge, #c0c5ce);
+  box-shadow:
+    0 0 18px var(--rarity-glow, rgba(192, 197, 206, 0.35)),
+    inset 0 0 24px rgba(255, 255, 255, 0.06);
+}
+
+.scout-deal-card-image {
+  flex: 1;
+  min-height: 55%;
+  background: #000 center/cover no-repeat;
+}
+
+.scout-deal-card-front-body {
+  padding: 0.85rem 1rem 1.1rem;
+  text-align: left;
+}
+
+.scout-deal-card-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0 0 0.5rem;
+  color: #f8f5ff;
+}
+
+.scout-deal-rarity-pill {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.25rem 0.55rem;
+  border-radius: 0.35rem;
+  border: 1px solid var(--rarity-edge);
+  color: #fff;
+  text-shadow: 0 0 12px var(--rarity-glow);
+}
+
+.scout-deal-tap-hint {
+  margin-top: 0.65rem;
+  font-size: 0.72rem;
+  color: #a89ad4;
+}
+
+.scout-coin-float {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #ffe9a8, #d4a017 45%, #6b4e0a 100%);
+  box-shadow: 0 4px 16px rgba(212, 160, 23, 0.55);
+  animation: scout-coin-float 3.2s ease-in-out infinite;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  font-size: 0.65rem;
+  color: #2a1a00;
+}
+
+@keyframes scout-coin-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scout-deal-card {
+    transition: none;
+  }
+  .scout-coin-float {
+    animation: none;
+  }
+  .savvy-deal-pack--tear .savvy-deal-pack-seal {
+    animation: none;
+  }
+}
+
+.scout-deal-stat-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.35rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding-bottom: 0.25rem;
+}
+
+.scout-deal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.scout-deal-actions a,
+.scout-deal-actions button {
+  font-size: 0.72rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.4rem;
+  border: 1px solid rgba(167, 139, 250, 0.5);
+  background: rgba(88, 28, 135, 0.35);
+  color: #f3e8ff;
+  text-decoration: none;
+}
+
+/* Savvy Deal Pack */
+.savvy-deal-pack-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+  margin: 2rem 0;
+}
+
+.savvy-deal-pack {
+  width: min(100%, 280px);
+  aspect-ratio: 2 / 3;
+  border-radius: 1rem;
+  background: linear-gradient(145deg, #2e1065, #1e1b4b 40%, #0f0a1f);
+  border: 2px solid rgba(250, 204, 21, 0.45);
+  box-shadow: 0 16px 48px rgba(88, 28, 135, 0.4);
+  position: relative;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 1rem;
+}
+
+.savvy-deal-pack-seal {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  border: 3px dashed rgba(250, 204, 21, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.savvy-deal-pack--tear .savvy-deal-pack-seal {
+  animation: pack-tear 0.9s ease forwards;
+}
+
+@keyframes pack-tear {
+  to {
+    opacity: 0;
+    transform: scale(1.2) rotate(8deg);
+  }
+}
+
+.savvy-deal-pack-label {
+  position: absolute;
+  bottom: 1rem;
+  left: 0;
+  right: 0;
+  font-size: 0.8rem;
+  color: #c4b5fd;
+}
+
+.savvy-deal-pack--opened {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.92);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}

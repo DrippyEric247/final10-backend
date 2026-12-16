@@ -71,6 +71,10 @@
     "./core/*": {
       "import": "./src/core/*.js",
       "default": "./src/core/*.js"
+    },
+    "./intelligence": {
+      "import": "./src/intelligence/index.js",
+      "default": "./src/intelligence/index.js"
     }
   },
   "scripts": {
