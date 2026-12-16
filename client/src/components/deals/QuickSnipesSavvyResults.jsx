@@ -523,13 +523,14 @@ export default function QuickSnipesSavvyResults({
 
   const saveAlert = useCallback(async (item, alertQuery = '') => {
     try {
-      const id = String(item.itemId ?? '');
+      const id = String(item.itemId ?? item.id ?? '');
+      if (!id) return false;
       const key = 'f10_quick_snipe_alerts_v1';
       const raw = JSON.parse(localStorage.getItem(key) || '[]');
       if (raw.some((x) => String(x.id) === id)) {
         setBanner('Already watching this deal in Saved Alerts.');
         window.setTimeout(() => setBanner(''), 2800);
-        return;
+        return true;
       }
 
       if (hasAuthTokenForRanking()) {
@@ -551,9 +552,11 @@ export default function QuickSnipesSavvyResults({
       emitPowerToast(8, 'Deal alert saved to your dock.');
       setBanner('Saved to Savvy Deal Alerts.');
       window.setTimeout(() => setBanner(''), 2800);
+      return true;
     } catch {
       setBanner('Could not save alert — try again.');
       window.setTimeout(() => setBanner(''), 2500);
+      return false;
     }
   }, []);
 
@@ -672,11 +675,11 @@ export default function QuickSnipesSavvyResults({
               Savvy Deal Packs
             </h4>
             <span className="text-xs font-bold text-slate-400">
-              {scoutPackEntries.length} listing{scoutPackEntries.length === 1 ? '' : 's'} · live eBay
+              {scoutPackEntries.length} listing{scoutPackEntries.length === 1 ? '' : 's'}
             </span>
           </div>
           <p className="text-xs text-violet-200/85 mb-4">
-            Each pack maps to one real listing. Rarity reflects Final10 signals only — not a profit guarantee.
+            Each pack contains up to six listings. Rarity reflects Final10 signals only — not a profit guarantee.
           </p>
           <ScoutDealDiscoveryResults
             entries={scoutPackEntries}

@@ -19,19 +19,23 @@ const { alertMutationLimiter } = require('../middleware/rateLimits');
 
 const USER_ALERT_FIELDS =
   'subscription membershipTier premiumTier isPremium premium referralCodeUsed foundingTesterProgramCompleted betaTester foundingAccess betaAccessExpiresAt subscriptionExpires membershipExpiresAt perkMachine';
+const ALERT_MATCH_LISTING_FIELDS = {
+  path: 'matches.auction',
+  select: 'title currentBid timeRemaining source url images seller bidCount',
+};
 
 // Get my alerts — server-authoritative scheduling state
 router.get('/', auth, async (req, res) => {
   const alerts = await Alert.find({ user: req.user.id })
     .sort('-updatedAt')
-    .populate({
-      path: 'matches.auction',
-      select: 'title currentBid timeRemaining source url images',
-    });
+    .populate(ALERT_MATCH_LISTING_FIELDS);
 
   const refreshed = [];
   for (const alert of alerts) {
-    refreshed.push(await refreshAlertScheduleIfNeeded(alert, req.user.id));
+    const updated = await refreshAlertScheduleIfNeeded(alert, req.user.id);
+    if (!updated) continue;
+    // Schedule refresh can return a newly queried document without the match listings.
+    refreshed.push(updated === alert ? alert : await updated.populate(ALERT_MATCH_LISTING_FIELDS));
   }
   res.json(refreshed.map(serializeAlertForClient));
 });

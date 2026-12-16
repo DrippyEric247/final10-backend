@@ -16,10 +16,7 @@ export function isScoutPackOpened(listingId) {
 }
 
 export function markScoutPackOpened(listingId) {
-  const id = String(listingId || "").trim();
-  if (!id) return;
-  const next = { ...readRaw(), [id]: Date.now() };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  markManyScoutPacksOpened([listingId]);
 }
 
 export function markManyScoutPacksOpened(listingIds) {
@@ -28,7 +25,11 @@ export function markManyScoutPacksOpened(listingIds) {
     const id = String(lid || "").trim();
     if (id) next[id] = Date.now();
   });
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // The current results still function if storage is blocked or full.
+  }
 }
 
 export function readScoutViewPrefs() {
@@ -43,9 +44,12 @@ export function readScoutViewPrefs() {
   }
 }
 
-export function writeScoutViewPrefs(partial) {
-  const prev = readScoutViewPrefs();
+export function writeScoutViewPrefs(partial, prev = readScoutViewPrefs()) {
   const next = { ...prev, ...partial };
-  localStorage.setItem("f10_scout_view_prefs_v1", JSON.stringify(next));
+  try {
+    localStorage.setItem("f10_scout_view_prefs_v1", JSON.stringify(next));
+  } catch {
+    // Keep the new preferences for the current view.
+  }
   return next;
 }

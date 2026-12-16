@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
+import SavvyPackOpening from "./SavvyPackOpening";
 import ScoutDealCard from "./ScoutDealCard";
 import "./scoutCards.css";
 
 /**
- * Presealed pack — reveals a pre-selected intelligence card (no random economic fabrication).
+ * Single-listing presealed pack. Reveals the pre-selected intelligence card — no random economics.
  */
 export default function SavvyDealPack({
   intelligence,
@@ -13,50 +14,18 @@ export default function SavvyDealPack({
   onOpened,
   compact = false,
 }) {
-  const [phase, setPhase] = useState(initiallyOpened || skipAnimation ? "opened" : "sealed");
-  const [revealed, setRevealed] = useState(initiallyOpened || skipAnimation);
-
-  useEffect(() => {
-    if (initiallyOpened || skipAnimation) {
-      setPhase("opened");
-      setRevealed(true);
-    }
-  }, [initiallyOpened, skipAnimation]);
-
   if (!intelligence) return null;
-
-  const finishOpen = () => {
-    setPhase("opened");
-    setRevealed(true);
-    if (typeof onOpened === "function") onOpened();
-  };
-
-  const openPack = () => {
-    if (phase !== "sealed") return;
-    if (skipAnimation) {
-      finishOpen();
-      return;
-    }
-    setPhase("tearing");
-    window.setTimeout(() => finishOpen(), 900);
-  };
-
+  const key = String(intelligence.listing?.listingId || intelligence.listing?.title || "card");
   return (
-    <div className={`savvy-deal-pack-wrap ${compact ? "savvy-deal-pack-wrap--compact" : ""}`}>
-      {!revealed ? (
-        <button
-          type="button"
-          className={`savvy-deal-pack ${phase === "tearing" ? "savvy-deal-pack--tear" : ""} ${phase === "opened" ? "savvy-deal-pack--opened" : ""}`}
-          onClick={openPack}
-          aria-label="Tap to open Savvy Deal Pack"
-        >
-          <span className="savvy-deal-pack-seal">TAP SEAL</span>
-          <span className="savvy-deal-pack-label">{packLabel}</span>
-        </button>
-      ) : null}
-      {revealed ? (
-        <ScoutDealCard intelligence={intelligence} liveListing compact={compact} />
-      ) : null}
-    </div>
+    <SavvyPackOpening
+      cards={[{ key, intelligence }]}
+      label={packLabel}
+      opened={initiallyOpened}
+      skipAnimation={skipAnimation}
+      onOpen={onOpened}
+      renderCard={(card, revealDelayMs) => (
+        <ScoutDealCard intelligence={card.intelligence} compact={compact} revealDelayMs={revealDelayMs} />
+      )}
+    />
   );
 }

@@ -14,15 +14,18 @@ function cacheKey(listingId, trustScore, price, savings) {
  */
 export function useDealRewardEstimate(listingSnapshot) {
   const { user } = useAuth() || {};
+  const accountId = String(user?.id ?? user?._id ?? '');
   const listingId = String(listingSnapshot?.listingId || '').trim();
   const trustScore = Number(listingSnapshot?.trustScore) || 0;
   const price = listingSnapshot?.price ?? '';
   const savings = listingSnapshot?.savings ?? '';
   const estimatedPointsEarned = listingSnapshot?.estimatedPointsEarned ?? '';
-  const key = listingId ? cacheKey(listingId, trustScore, price, savings) : '';
-  const [estimate, setEstimate] = useState(() => (key ? cache.get(key) || null : null));
-  const [loading, setLoading] = useState(Boolean(listingId && !cache.has(key)));
+  const key = listingId && accountId ? `${cacheKey(listingId, trustScore, price, savings)}:${accountId}` : '';
+  const [resolved, setResolved] = useState(() => ({ key, estimate: key ? cache.get(key) || null : null }));
+  const [loading, setLoading] = useState(Boolean(key && !cache.has(key)));
   const mountedRef = useRef(true);
+  const activeKey = useRef(key);
+  activeKey.current = key;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -32,24 +35,24 @@ export function useDealRewardEstimate(listingSnapshot) {
   }, []);
 
   const refresh = useCallback(async () => {
-    if (!listingId) return null;
+    if (!key) return null;
     const payload = { ...listingSnapshot, listingId };
-    const result = await estimateDealRewards([payload]);
+    const result = await estimateDealRewards([payload]).catch(() => null);
     const next = result?.estimates?.[listingId] || null;
     if (next) cache.set(key, next);
-    if (mountedRef.current) setEstimate(next);
+    if (mountedRef.current && activeKey.current === key) setResolved({ key, estimate: next });
     return next;
   }, [listingId, listingSnapshot, key]);
 
   useEffect(() => {
-    if (!listingId) {
-      setEstimate(null);
+    if (!key) {
+      setResolved({ key, estimate: null });
       setLoading(false);
       return undefined;
     }
 
     if (cache.has(key)) {
-      setEstimate(cache.get(key));
+      setResolved({ key, estimate: cache.get(key) });
       setLoading(false);
       return undefined;
     }
@@ -61,7 +64,7 @@ export function useDealRewardEstimate(listingSnapshot) {
       if (inflight.has(key)) {
         await inflight.get(key);
         if (!cancelled && mountedRef.current) {
-          setEstimate(cache.get(key) || null);
+          setResolved({ key, estimate: cache.get(key) || null });
           setLoading(false);
         }
         return;
@@ -90,6 +93,7 @@ export function useDealRewardEstimate(listingSnapshot) {
           }
           return next;
         })
+        .catch(() => null)
         .finally(() => {
           inflight.delete(key);
         });
@@ -97,7 +101,7 @@ export function useDealRewardEstimate(listingSnapshot) {
       inflight.set(key, promise);
       const next = await promise;
       if (!cancelled && mountedRef.current) {
-        setEstimate(next);
+        setResolved({ key, estimate: next });
         setLoading(false);
       }
     };
@@ -106,9 +110,9 @@ export function useDealRewardEstimate(listingSnapshot) {
     return () => {
       cancelled = true;
     };
-  }, [user?.id, listingId, trustScore, price, savings, estimatedPointsEarned, key]);
+  }, [listingId, trustScore, price, savings, estimatedPointsEarned, key]);
 
-  return { estimate, loading, refresh };
+  return { estimate: key && key === resolved.key ? resolved.estimate : null, loading: Boolean(key && loading), refresh };
 }
 
 export function invalidateDealRewardEstimate(listingId) {

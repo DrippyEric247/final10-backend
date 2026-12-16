@@ -6,34 +6,69 @@ import {
   evaluateTotalCost,
   assessDealRarity,
 } from "@savvy/core/intelligence";
-import { normalizeBestMoveListing, resolveDirectItemUrl } from "./bestMoveListingValidation";
+import { resolveListingImageUrl } from "./bestMoveListingValidation";
 import { buildSellerTrustEvidence, sellerTrustEvidenceSummary } from "./sellerTrustEvidence";
 import { evaluateTrustScore, trustScoreInputFromListing } from "./trustScoreEngine";
+
+function numberOrNull(raw) {
+  if ((typeof raw !== "string" && typeof raw !== "number") || String(raw).trim() === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function timestamp(raw) {
+  if (raw == null || raw === "") return null;
+  const time = new Date(raw).getTime();
+  return Number.isFinite(time) ? time : null;
+}
+
+function ebayListingUrl(item, id) {
+  const parsed = /^(?:v1\|(\d+)\|(\d+)|(\d+))$/.exec(String(id ?? ""));
+  const legacyId = parsed?.[1] || parsed?.[3];
+  const variant = parsed?.[2] !== "0" ? parsed?.[2] : null;
+  for (const raw of [item.itemWebUrl, item.viewItemURL, item.viewItemUrl, item.listingUrl, item.itemUrl, item.url]) {
+    try {
+      const url = new URL(raw);
+      if (url.protocol !== "https:" || url.username || url.password || url.port ||
+          !/(^|\.)ebay\.(com|ca|co\.uk|com\.au|de|fr|it|es|ie|at|be|ch|nl)$/.test(url.hostname)) continue;
+      const linkedId = /^\/itm\/(?:[^/]+\/)?(\d+)\/?$/.exec(url.pathname)?.[1];
+      const linkedVariant = url.searchParams.get("var");
+      if (linkedId && (!legacyId || linkedId === legacyId) &&
+          (!variant || !linkedVariant || linkedVariant === variant)) return url.href;
+    } catch {
+      // No usable URL in this field.
+    }
+  }
+  return legacyId ? `https://www.ebay.com/itm/${legacyId}${variant ? `?var=${variant}` : ""}` : null;
+}
 
 export function normalizeListingForDealIntelligence(item) {
   if (!item || typeof item !== "object") return null;
   const id = item.itemId ?? item.id ?? item.listingId;
-  const imageUrl =
-    item.imageUrl ||
-    item.image ||
-    (Array.isArray(item.images) ? item.images[0] : null);
-  const secondsRemaining =
-    item.secondsRemaining != null ? item.secondsRemaining : item.timeRemaining;
-  const currentBidPrice =
-    item.currentBidPrice != null ? item.currentBidPrice : item.currentBid;
-  const price =
-    item.buyNowPrice ??
-    currentBidPrice ??
-    item.price ??
-    null;
+  const isSynthetic = item.isSynthetic || String(id).startsWith("f10-mock");
+  const imageUrl = resolveListingImageUrl(item) || null;
+  const rawEnd = item.itemEndDate ?? item.endTime ?? item.endsAt;
+  const endsAtMs = timestamp(rawEnd);
+  const secondsRemaining = numberOrNull(item.secondsRemaining ?? item.timeRemaining);
+  const currentBidPrice = numberOrNull(item.currentBidPrice ?? item.currentBid);
+  const buyNowPrice = numberOrNull(item.buyNowPrice ?? item.buyItNowPrice);
+  const isAuction = item.isAuction ?? (item.isBuyNow === false || item.buyingOptions?.includes("AUCTION") ||
+    (buyNowPrice == null && (endsAtMs != null || secondsRemaining > 0)));
+  const price = isAuction && currentBidPrice > 0
+    ? currentBidPrice
+    : buyNowPrice ?? numberOrNull(item.price) ?? currentBidPrice;
   return {
     ...item,
     itemId: id,
     imageUrl,
-    secondsRemaining,
+    isAuction,
+    isSynthetic,
+    endsAtMs,
+    // The marketplace legacy shape uses zero when it has no end date.
+    secondsRemaining: secondsRemaining > 0 ? secondsRemaining : null,
     currentBidPrice,
     price,
-    itemWebUrl: resolveDirectItemUrl(item) || item.itemWebUrl || item.url,
+    itemWebUrl: isSynthetic ? null : ebayListingUrl(item, id),
   };
 }
 
@@ -53,13 +88,14 @@ function marketConfidenceToEvidence(mc) {
 
 export function hasVerifiedSoldPriceEvidence(item) {
   const stats = item?.marketStats;
-  const mc = Number(item?.marketConfidence);
-  if (!stats || !Number.isFinite(Number(stats.median))) return false;
-  if (Number(stats.count) < 3) return false;
-  if (mc < 55) return false;
-  const low = Number(stats.low);
-  const high = Number(stats.high);
-  return Number.isFinite(low) && Number.isFinite(high) && high >= low;
+  if (stats?.source !== "sold") return false;
+  const mc = numberOrNull(item.marketConfidence ?? stats.confidence);
+  const count = numberOrNull(stats.count);
+  const median = numberOrNull(stats.median);
+  const low = numberOrNull(stats.low ?? stats.min);
+  const high = numberOrNull(stats.high ?? stats.max);
+  return mc >= 55 && Number.isInteger(count) && count >= 3 &&
+    low > 0 && high != null && median != null && low <= median && median <= high;
 }
 
 function trustLevelLabel(evidence) {
@@ -81,8 +117,8 @@ function trustLevelLabel(evidence) {
  * Map a live eBay / auction listing to DealIntelligence without inventing sold comps or savings.
  */
 function enrichListingTrustFields(rawItem) {
-  const normalized = normalizeBestMoveListing(rawItem) || rawItem;
-  const base = normalizeListingForDealIntelligence(normalized) || normalized;
+  const base = normalizeListingForDealIntelligence(rawItem);
+  if (!base) return null;
   if (base.serverRanked) return base;
   const trust = evaluateTrustScore(trustScoreInputFromListing(base));
   return {
@@ -103,31 +139,28 @@ export function listingToDealIntelligence(rawItem, options = {}) {
   const listingId = String(enriched.itemId ?? enriched.id ?? "");
   const title = String(enriched.title || "").trim();
   const currency = enriched.currency || "USD";
-  const itemPrice = Number(
-    enriched.buyNowPrice ?? enriched.currentBidPrice ?? enriched.price
-  );
-  const sourceUrl = resolveDirectItemUrl(enriched) || enriched.itemWebUrl || null;
+  const itemPrice = enriched.price;
+  const sourceUrl = enriched.itemWebUrl;
 
   const productIdentity = matchProductIdentity(title);
   const sellerRaw = buildSellerTrustEvidence(enriched);
   const trustSummary = sellerTrustEvidenceSummary(sellerRaw);
 
-  const shipping = Number(enriched.shippingCost);
-  const shippingKnown = Number.isFinite(shipping);
+  const shipping = numberOrNull(enriched.shippingCost ?? enriched.shipping?.cost);
   const totalCost = evaluateTotalCost({
     price: Number.isFinite(itemPrice) ? itemPrice : null,
-    shippingCost: shippingKnown ? shipping : enriched.freeShipping || enriched.shippingFree ? 0 : undefined,
+    shippingCost: shipping ?? (enriched.freeShipping || enriched.shippingFree ? 0 : undefined),
     feesStated: false,
   });
 
-  const verifiedSold = hasVerifiedSoldPriceEvidence(enriched);
+  const verifiedSold = !enriched.isSynthetic && hasVerifiedSoldPriceEvidence(enriched);
   const stats = enriched.marketStats;
   const limitations = [];
   let verifiedSoldRange = null;
   if (verifiedSold) {
     verifiedSoldRange = {
-      low: Number(stats.low),
-      high: Number(stats.high),
+      low: Number(stats.low ?? stats.min),
+      high: Number(stats.high ?? stats.max),
       currency,
       claimType: CLAIM_TYPES.VERIFIED_FACT,
     };
@@ -154,7 +187,9 @@ export function listingToDealIntelligence(rawItem, options = {}) {
 
   const evidenceConfidence = marketConfidenceToEvidence(enriched.marketConfidence);
   const trustIndex = Math.min(1, Math.max(0, (Number(enriched.trustScore) || 0) / 100));
-  const secs = Number(enriched.secondsRemaining);
+  const secs = enriched.endsAtMs != null
+    ? Math.max(0, Math.ceil((enriched.endsAtMs - Date.now()) / 1000))
+    : enriched.secondsRemaining;
   const bids = Number(enriched.bidCount) || 0;
   const competitionScore = bids >= 8 ? 0.85 : bids >= 3 ? 0.55 : 0.25;
 
@@ -169,17 +204,14 @@ export function listingToDealIntelligence(rawItem, options = {}) {
     claimedRetailInflation: /retail\s*\$|\bmsrp\b/i.test(title),
   });
 
-  const availability =
-    enriched.isAuction || enriched.isBuyNow === false
-      ? Number.isFinite(secs)
-        ? `Auction · ${Math.max(0, Math.floor(secs))}s remaining`
-        : "Auction"
-      : "Buy It Now";
+  const availability = enriched.isAuction ? "Auction" : "Buy It Now";
+  const observedMs = timestamp(enriched.observedAt ?? enriched.fetchedAt);
+  const observedAt = observedMs == null ? null : new Date(observedMs).toISOString();
 
   const scoutInsight = trustSummary || sellerRaw.final10Note || "Review seller evidence and total cost before you buy.";
 
   return createEmptyDealIntelligence({
-    dataOrigin: DATA_ORIGINS.LIVE_LISTING_API,
+    dataOrigin: enriched.isSynthetic ? DATA_ORIGINS.SYNTHETIC_FIXTURE : DATA_ORIGINS.LIVE_LISTING_API,
     syntheticLabel: null,
     listing: {
       listingId,
@@ -192,8 +224,11 @@ export function listingToDealIntelligence(rawItem, options = {}) {
       availability,
       imageUrl: enriched.imageUrl || null,
       bidCount: bids,
+      endsAtMs: enriched.endsAtMs,
       secondsRemaining: Number.isFinite(secs) ? secs : null,
       isAuction: Boolean(enriched.isAuction),
+      isAlertSnapshot: Boolean(enriched.isAlertSnapshot),
+      isCurrentBid: Boolean(enriched.isAuction && enriched.currentBidPrice > 0),
     },
     productIdentity: {
       ...productIdentity,
@@ -206,6 +241,7 @@ export function listingToDealIntelligence(rawItem, options = {}) {
       observationDates: [],
       limitations,
       potentialSavings,
+      soldComparableCount: verifiedSold ? Number(stats.count) : null,
       marketValueEstimate:
         verifiedSold || Number(enriched.marketConfidence) >= 58
           ? {
@@ -222,7 +258,7 @@ export function listingToDealIntelligence(rawItem, options = {}) {
       marketplaceUsername: sellerRaw.username,
     },
     evidenceConfidence,
-    dataFreshness: { observedAt: new Date().toISOString(), ageLabel: "live_search" },
+    dataFreshness: { observedAt, ageLabel: "unknown" },
     rarity,
     riskScore: enriched.safeToRecommend ? 35 : 55,
     scoutInsight,
@@ -230,28 +266,31 @@ export function listingToDealIntelligence(rawItem, options = {}) {
       ...(verifiedSold ? [] : ["Compare recent sold listings on eBay before relying on savings."]),
       ...(totalCost.complete ? [] : ["Confirm shipping and import fees on the listing page."]),
     ],
-    sources: sourceUrl ? [{ url: sourceUrl, label: "eBay listing", fetchedAt: new Date().toISOString() }] : [],
+    sources: sourceUrl ? [{ url: sourceUrl, label: "eBay listing", fetchedAt: observedAt }] : [],
   });
 }
 
+/** Stored alert matches only expose a stale `timeRemaining` snapshot, so countdowns require a real end time. */
 export function alertAuctionToListing(auction) {
-  if (!auction || typeof auction !== "object") return null;
-  if (typeof auction === "string") return null;
-  return normalizeListingForDealIntelligence({
+  if (!auction || typeof auction !== "object" || !auction.title) return null;
+  const platform = auction.source?.platform ?? auction.source;
+  if (platform && String(platform).toLowerCase() !== "ebay") return null;
+  const listing = normalizeListingForDealIntelligence({
     id: auction._id || auction.id,
-    itemId: auction.itemId || auction.sourceId || auction._id,
+    itemId: auction.itemId || auction.source?.externalId || auction.sourceId || auction._id,
     title: auction.title,
-    image: auction.image || auction.imageUrl || auction.images?.[0],
+    image: auction.image || auction.imageUrl || auction.images?.[0]?.url || auction.images?.[0],
     currentBid: auction.currentBid ?? auction.price,
     buyNowPrice: auction.buyNowPrice,
-    url: auction.url || auction.itemUrl,
-    itemWebUrl: auction.url,
+    itemWebUrl: auction.source?.url || auction.url || auction.itemUrl,
     bidCount: auction.bidCount,
-    timeRemaining: auction.timeRemaining ?? auction.secondsRemaining,
+    itemEndDate: auction.endTime ?? auction.endsAt,
     marketValue: auction.marketValue,
     marketConfidence: auction.marketConfidence,
     condition: auction.condition,
     seller: auction.seller,
+    isAlertSnapshot: true,
     isAuction: true,
   });
+  return listing.itemWebUrl ? listing : null;
 }

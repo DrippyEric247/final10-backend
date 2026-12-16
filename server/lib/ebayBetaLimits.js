@@ -67,6 +67,10 @@ function slimListingPayload(item) {
     url,
     seller,
     sellerUsername: seller,
+    sellerFeedbackPercent: item.sellerFeedbackPercent ?? null,
+    sellerFeedbackCount: item.sellerFeedbackCount ?? null,
+    sellerAccountAgeDays: item.sellerAccountAgeDays ?? null,
+    sellerTopRated: Boolean(item.sellerTopRated),
     trustScore: item.trustScore ?? null,
     trustLevel: item.trustLevel ?? null,
     savings: item.savings ?? null,
@@ -74,6 +78,7 @@ function slimListingPayload(item) {
     marketValue: item.marketValue ?? null,
     marketConfidence: item.marketConfidence ?? null,
     bidCount: item.bidCount ?? 0,
+    itemEndDate: item.itemEndDate ?? null,
     secondsRemaining: item.secondsRemaining ?? 0,
     isAuction: Boolean(item.isAuction),
     isBuyNow: Boolean(item.isBuyNow),
@@ -88,6 +93,9 @@ function slimListingPayload(item) {
   };
   if (item.marketStats && typeof item.marketStats === 'object') {
     slim.marketStats = {
+      source: item.marketStats.source ?? null,
+      min: item.marketStats.min ?? null,
+      max: item.marketStats.max ?? null,
       median: item.marketStats.median ?? null,
       confidence: item.marketStats.confidence ?? null,
       count: item.marketStats.count ?? null,

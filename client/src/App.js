@@ -216,6 +216,7 @@ export default function App() {
   const isOnboardingRoute = /^\/onboarding\b/.test(location.pathname);
   const isSavvyWatchRoute = /^\/watch\b/.test(location.pathname);
   const isUniverseDemoRoute = /^\/(savvy-universe|scout-cards-prototype)\b/.test(location.pathname);
+  const isScoutPackRoute = /^\/(scout-cards-prototype|auctions|local-deals|alerts)\/?$/.test(location.pathname);
   const isSavvyWatchOverlayRoute = /^\/watch\/[^/]+\/overlay\/?$/.test(location.pathname);
   const isMinimalChromeRoute = isSavvyWatchRoute || isOnboardingRoute;
   const onboardingComplete = user ? hasCompletedOnboarding(onboardingUserId(user)) : true;
@@ -288,7 +289,7 @@ export default function App() {
       <LiveEventsProvider>
       <AppAudioProvider>
       <MoreMenuProvider>
-      <div className="bg-app min-h-screen text-white">
+      <div className={`bg-app min-h-screen text-white${isScoutPackRoute ? ' scout-pack-layout' : ''}`}>
         {/* Faded brand layer (logo on every tab, aurora on /profile). */}
         <AppBackground />
         <AppTelemetry />

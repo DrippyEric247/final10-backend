@@ -1,8 +1,12 @@
-import React, { useId, useState } from "react";
+import React, { memo, useLayoutEffect, useRef, useState } from "react";
 import { RARITY_COLORS, DATA_ORIGINS } from "@savvy/core/intelligence";
+import coinImage from "../../assets/savvy-points-coin.png";
+import { useCardTilt, useInView } from "./useCardTilt";
 import "./scoutCards.css";
 
-function money(n, currency = "USD") {
+const PARTICLE_COUNT = { common: 0, rare: 4, epic: 5, legendary: 6, mythic: 6 };
+
+export function formatListingPrice(n, currency = "USD") {
   if (n == null || !Number.isFinite(Number(n))) return "—";
   try {
     return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(Number(n));
@@ -11,23 +15,69 @@ function money(n, currency = "USD") {
   }
 }
 
+const money = formatListingPrice;
+
 function fmtTime(seconds) {
   const s = Math.max(0, Math.floor(Number(seconds) || 0));
-  const h = Math.floor(s / 3600);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
+  if (d > 0) return `${d}d ${h}h`;
   if (h > 0) return `${h}h ${m}m`;
   return `${m}m ${String(sec).padStart(2, "0")}s`;
 }
 
-export default function ScoutDealCard({
+function fmtObserved(iso) {
+  if (!iso) return "unknown";
+  const t = new Date(iso);
+  if (Number.isNaN(t.getTime())) return "unknown";
+  return t.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function stop(e) {
+  e.stopPropagation();
+}
+
+function ClaimTag({ kind }) {
+  const labels = {
+    listed: "Listed",
+    verified: "Verified",
+    estimate: "Estimate",
+    synthetic: "Demo data",
+    unverified: "Not verified",
+    insufficient: "Insufficient evidence",
+  };
+  return <span className={`scout-claim scout-claim--${kind}`}>{labels[kind]}</span>;
+}
+
+function ScoutDealCard({
   intelligence,
   className = "",
   liveListing = false,
   compact = false,
+  liveSeconds,
+  onSave,
+  saved = false,
+  saving = false,
+  motionOff = false,
+  revealDelayMs = 0,
 }) {
   const [flipped, setFlipped] = useState(false);
-  const hintId = useId();
+  const [coinSpin, setCoinSpin] = useState(0);
+  const [showWhy, setShowWhy] = useState(false);
+  const [failedImage, setFailedImage] = useState(null);
+  const frontButton = useRef(null);
+  const backButton = useRef(null);
+  const moveFocus = useRef(false);
+  const tilt = useCardTilt();
+  const [sceneRef, inView] = useInView();
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    (flipped ? backButton : frontButton).current?.focus({ preventScroll: true });
+  }, [flipped]);
+
   if (!intelligence) return null;
 
   const tier = intelligence.rarity?.tier || "common";
@@ -35,145 +85,304 @@ export default function ScoutDealCard({
   const listing = intelligence.listing || {};
   const currency = listing.currency || "USD";
   const isSynthetic = intelligence.dataOrigin === DATA_ORIGINS.SYNTHETIC_FIXTURE;
-  const isLive =
-    liveListing || intelligence.dataOrigin === DATA_ORIGINS.LIVE_LISTING_API;
-  const savings = intelligence.marketValues?.potentialSavings;
+  const isLive = !isSynthetic && (liveListing || intelligence.dataOrigin === DATA_ORIGINS.LIVE_LISTING_API);
+  const market = intelligence.marketValues || {};
+  const soldRange = market.verifiedSoldRange;
+  const savings = market.potentialSavings;
   const evidenceConf = intelligence.evidenceConfidence || "insufficient";
+  const seconds = liveSeconds != null ? liveSeconds : listing.secondsRemaining ?? listing.timeRemainingSec;
+  const isAuction = Boolean(listing.isAuction);
+  const ended = isAuction && seconds != null && Number(seconds) <= 0;
+  const identity = intelligence.productIdentity || {};
+  const seller = intelligence.sellerEvidence || {};
+  const sources = intelligence.sources || [];
+  const particles = PARTICLE_COUNT[tier] || 0;
 
-  const toggle = () => setFlipped((f) => !f);
+  const toggle = (event) => {
+    moveFocus.current = event.currentTarget === document.activeElement;
+    setFlipped((f) => !f);
+    if (!motionOff) setCoinSpin((n) => n + 1);
+  };
 
   return (
-    <div className={`scout-deal-card-scene ${compact ? "scout-deal-card-scene--compact" : ""} ${className}`}>
+    <div
+      ref={sceneRef}
+      className={`scout-card-scene scout-card-scene--${tier} ${compact ? "scout-card-scene--compact" : ""} ${
+        inView && !motionOff ? "is-in-view" : ""
+      } ${revealDelayMs > 0 ? "is-revealing" : ""} ${motionOff ? "scout-card-scene--still" : ""} ${className}`}
+      style={{
+        "--rarity-edge": colors.edge,
+        "--rarity-glow": colors.glow,
+        "--reveal-delay": `${revealDelayMs}ms`,
+      }}
+    >
       <div
-        role="button"
-        tabIndex={0}
-        className={`scout-deal-card ${flipped ? "is-flipped" : ""}`}
-        onClick={toggle}
-        aria-describedby={hintId}
-        aria-label={flipped ? "Show card front" : "Tap to reveal stats"}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            toggle();
-          }
-        }}
+        ref={tilt.ref}
+        className="scout-card-tilt"
+        onPointerMove={motionOff ? undefined : tilt.onPointerMove}
+        onPointerLeave={tilt.onPointerLeave}
       >
-        <div
-          className="scout-deal-card-face scout-deal-card-face--front"
-          style={{ "--rarity-edge": colors.edge, "--rarity-glow": colors.glow }}
+        <span
+          key={coinSpin}
+          className={`scout-coin ${coinSpin > 0 ? "scout-coin--spin" : ""}`}
+          aria-hidden
         >
-          <span className="scout-deal-card-edge" aria-hidden />
-          <span className="scout-coin-float" aria-hidden>
-            S
-          </span>
-          <div className="scout-ebay-mark" aria-label="eBay marketplace">
-            <span className="scout-ebay-mark__text">eBay</span>
-          </div>
-          <div
-            className="scout-deal-card-image"
-            style={{ backgroundImage: listing.imageUrl ? `url(${listing.imageUrl})` : undefined }}
-            role="img"
-            aria-label={listing.title || "Listing"}
-          />
-          {listing.isAuction && listing.secondsRemaining != null ? (
-            <span className="scout-auction-pill">Ends {fmtTime(listing.secondsRemaining)}</span>
-          ) : null}
-          <div className="scout-deal-card-front-body">
-            <h2 className="scout-deal-card-title">{listing.title}</h2>
-            <span className="scout-deal-rarity-pill">{colors.label}</span>
-            {isSynthetic ? (
-              <p className="text-xs text-violet-300/80 mt-2">Synthetic fixture — not a live deal.</p>
-            ) : null}
-            {isLive && !isSynthetic ? (
-              <p className="text-xs text-cyan-200/85 mt-2">Live eBay listing · intelligence from available Final10 signals.</p>
-            ) : null}
-            <p className="scout-deal-tap-hint" id={hintId}>
-              Tap to Reveal Stats
-            </p>
-          </div>
-        </div>
+          <img src={coinImage} alt="" draggable="false" />
+        </span>
 
-        <div
-          className="scout-deal-card-face scout-deal-card-face--back"
-          style={{ "--rarity-edge": colors.edge, "--rarity-glow": colors.glow }}
-        >
-          <span className="scout-deal-card-edge" aria-hidden />
-          <h3 className="text-sm font-bold text-violet-100 mb-2">Scout stats</h3>
-          <p className="text-[10px] uppercase tracking-wide text-violet-300/90 mb-2">
-            Evidence confidence: {evidenceConf}
-            <span className="text-violet-400/70"> · separate from card rarity</span>
-          </p>
-          {listing.listingId ? (
-            <p className="text-[10px] text-slate-400 mb-1 truncate">ID {listing.listingId}</p>
-          ) : null}
-          <div className="scout-deal-stat-row">
-            <span>Listing</span>
-            <span>{money(intelligence.totalCost?.itemPrice ?? listing.price, currency)}</span>
-          </div>
-          <div className="scout-deal-stat-row">
-            <span>Total disclosed</span>
-            <span>
-              {money(intelligence.totalCost?.disclosedTotal, currency)}
-              {!intelligence.totalCost?.complete ? " (partial)" : ""}
-            </span>
-          </div>
-          <div className="scout-deal-stat-row">
-            <span>Verified sold range</span>
-            <span>
-              {intelligence.marketValues?.verifiedSoldRange
-                ? `${money(intelligence.marketValues.verifiedSoldRange.low, currency)} – ${money(intelligence.marketValues.verifiedSoldRange.high, currency)}`
-                : "Not available"}
-            </span>
-          </div>
-          {savings?.amount > 0 && savings?.claimType ? (
-            <div className="scout-deal-stat-row">
-              <span>Potential savings</span>
-              <span>
-                {money(savings.amount, currency)}
-                {Number.isFinite(savings.pct) ? ` (~${Math.round(savings.pct)}%)` : ""}{" "}
-                <span className="text-violet-300/70">(estimate)</span>
+        <div className={`scout-card ${flipped ? "is-flipped" : ""}`}>
+          <div className="scout-card-face scout-card-face--front" aria-hidden={flipped} inert={flipped ? "" : undefined}>
+            <button type="button" ref={frontButton} className="scout-card-flip-front"
+              onClick={toggle} aria-label={`Tap to reveal stats${listing.title ? `: ${listing.title}` : ""}`} />
+            <span className="scout-card-frame" aria-hidden />
+            <span className="scout-card-holo" aria-hidden />
+            {particles > 0 ? (
+              <span className="scout-card-particles" aria-hidden>
+                {Array.from({ length: particles }).map((_, i) => (
+                  <i key={i} style={{ "--p": i }} />
+                ))}
               </span>
-            </div>
-          ) : (
-            <div className="scout-deal-stat-row">
-              <span>Potential savings</span>
-              <span className="text-amber-200/90">Not shown — insufficient sold evidence</span>
-            </div>
-          )}
-          <div className="scout-deal-stat-row">
-            <span>Identity confidence</span>
-            <span>{intelligence.productIdentity?.confidence || "—"}</span>
-          </div>
-          <div className="scout-deal-stat-row">
-            <span>Seller trust</span>
-            <span>{intelligence.sellerEvidence?.trustLevel || "—"}</span>
-          </div>
-          {(intelligence.sellerEvidence?.warnings || []).map((w) => (
-            <p key={w} className="text-amber-200/90 text-xs mt-1">
-              ⚠ {w}
-            </p>
-          ))}
-          {(intelligence.marketValues?.limitations || []).map((w) => (
-            <p key={w} className="text-slate-300 text-xs mt-1">
-              {w}
-            </p>
-          ))}
-          <p className="text-xs text-violet-200/90 mt-2">{intelligence.scoutInsight}</p>
-          <div className="scout-deal-actions">
-            {listing.sourceUrl ? (
-              <a href={listing.sourceUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
-                View Deal
-              </a>
             ) : null}
-            <button type="button" onClick={(e) => e.stopPropagation()}>
-              Save
+            {tier === "legendary" || tier === "mythic" ? <span className="scout-card-rays" aria-hidden /> : null}
+
+            <div className="scout-card-photo">
+              {listing.imageUrl && failedImage !== listing.imageUrl ? (
+                <img
+                  src={listing.imageUrl}
+                  alt={listing.title || "Listing photo"}
+                  loading="lazy"
+                  draggable="false"
+                  onError={() => setFailedImage(listing.imageUrl)}
+                />
+              ) : (
+                <div className="scout-card-photo__empty">
+                  {listing.imageUrl ? "Photo unavailable" : "No photo provided"}
+                </div>
+              )}
+              <span className="scout-market-badge" aria-label="eBay marketplace">
+                <span className="scout-ebay-e">e</span>
+                <span className="scout-ebay-b">b</span>
+                <span className="scout-ebay-a">a</span>
+                <span className="scout-ebay-y">y</span>
+              </span>
+              {isAuction && seconds != null ? (
+                <span className={`scout-status-pill ${ended ? "is-ended" : Number(seconds) < 300 ? "is-urgent" : ""}`}>
+                  {ended ? "Auction ended" : `Ends ${fmtTime(seconds)}`}
+                </span>
+              ) : (
+                <span className="scout-status-pill">{listing.availability || "Buy It Now"}</span>
+              )}
+            </div>
+
+            <div className="scout-card-body">
+              <div className="scout-card-rarity-row">
+                <span className="scout-rarity-pill">{colors.label}</span>
+                <span className="scout-card-price">{money(listing.price, currency)}</span>
+              </div>
+              <h2 className="scout-card-title">{listing.title}</h2>
+              {isSynthetic ? <p className="scout-card-origin scout-card-origin--demo">Synthetic fixture — not a live deal.</p> : null}
+              {isLive ? (
+                <p className="scout-card-origin">{listing.isAlertSnapshot
+                  ? "Saved eBay alert match · check the listing for current details."
+                  : "Live eBay listing · intelligence from available Final10 signals."}</p>
+              ) : null}
+              <p className="scout-card-hint" aria-hidden>
+                Tap to Reveal Stats
+              </p>
+            </div>
+          </div>
+
+          <div className="scout-card-face scout-card-face--back" aria-hidden={!flipped} inert={!flipped ? "" : undefined}>
+            <span className="scout-card-frame" aria-hidden />
+            <button type="button" ref={backButton} className="scout-card-flip-back" onClick={toggle}>
+              Show card front
             </button>
-            <button type="button" onClick={(e) => e.stopPropagation()}>
-              Why This Matters
-            </button>
+            <div className="scout-card-back-scroll" onWheel={stop}>
+              <div className="scout-back-header">
+                <span className="scout-rarity-pill">{colors.label}</span>
+                <span className="scout-back-conf">
+                  Evidence: <strong>{evidenceConf}</strong>
+                </span>
+              </div>
+              <p className="scout-back-note">Evidence confidence is rated separately from card rarity.</p>
+              {listing.listingId ? <p className="scout-back-id">Listing ID {listing.listingId}</p> : null}
+
+              <section className="scout-back-section" aria-label="Pricing">
+                <h3>Pricing</h3>
+                <div className="scout-stat">
+                  <span>{listing.isAlertSnapshot ? "Price at match" : listing.isCurrentBid ? "Current bid" : "Listing price"}</span>
+                  <span>
+                    {money(intelligence.totalCost?.itemPrice ?? listing.price, currency)}{" "}
+                    <ClaimTag kind={isSynthetic ? "synthetic" : "listed"} />
+                  </span>
+                </div>
+                <div className="scout-stat">
+                  <span>Total disclosed cost</span>
+                  <span>
+                    {money(intelligence.totalCost?.disclosedTotal, currency)}
+                    {intelligence.totalCost?.complete ? "" : " (partial)"}
+                  </span>
+                </div>
+                {!intelligence.totalCost?.complete ? (
+                  <p className="scout-back-warn">Shipping or fees not fully disclosed — confirm on the listing.</p>
+                ) : null}
+              </section>
+
+              <section className="scout-back-section" aria-label="Comparable sales">
+                <h3>Completed-sales evidence</h3>
+                <div className="scout-stat">
+                  <span>Sold range</span>
+                  <span>
+                    {soldRange ? (
+                      <>
+                        {money(soldRange.low, currency)} – {money(soldRange.high, currency)}{" "}
+                        <ClaimTag kind={isSynthetic ? "synthetic" : "verified"} />
+                      </>
+                    ) : (
+                      <ClaimTag kind="unverified" />
+                    )}
+                  </span>
+                </div>
+                {market.soldComparableCount ? (
+                  <div className="scout-stat">
+                    <span>Comparables</span>
+                    <span>{market.soldComparableCount} completed sales</span>
+                  </div>
+                ) : null}
+                <div className="scout-stat">
+                  <span>Potential savings</span>
+                  <span>
+                    {savings?.amount > 0 ? (
+                      <>
+                        {money(savings.amount, currency)}
+                        {Number.isFinite(savings.pct) ? ` (~${Math.round(savings.pct)}%)` : ""}{" "}
+                        <ClaimTag kind="estimate" />
+                      </>
+                    ) : (
+                      <ClaimTag kind="insufficient" />
+                    )}
+                  </span>
+                </div>
+                {(market.limitations || []).map((w) => (
+                  <p key={w} className="scout-back-muted">
+                    {w}
+                  </p>
+                ))}
+              </section>
+
+              <section className="scout-back-section" aria-label="Seller">
+                <h3>Seller trust</h3>
+                <div className="scout-stat">
+                  <span>Assessment</span>
+                  <span>{seller.trustLevel || "unknown"}</span>
+                </div>
+                {(seller.warnings || []).map((w) => (
+                  <p key={w} className="scout-back-warn">
+                    ⚠ {w}
+                  </p>
+                ))}
+              </section>
+
+              <section className="scout-back-section" aria-label="Product identity">
+                <h3>Product identity</h3>
+                <div className="scout-stat">
+                  <span>Match</span>
+                  <span>
+                    {identity.brand || identity.model
+                      ? [identity.brand, identity.model].filter(Boolean).join(" ")
+                      : "Not identified"}
+                  </span>
+                </div>
+                <div className="scout-stat">
+                  <span>Confidence</span>
+                  <span>{identity.confidence || "insufficient"}</span>
+                </div>
+              </section>
+
+              {intelligence.scoutInsight ? (
+                <section className="scout-back-section" aria-label="Scout insight">
+                  <h3>Savvy Scout insight</h3>
+                  <p className="scout-back-insight">{intelligence.scoutInsight}</p>
+                </section>
+              ) : null}
+
+              {showWhy ? (
+                <section className="scout-back-section" aria-label="Why this rarity">
+                  <h3>Why {colors.label}</h3>
+                  <ul className="scout-back-list">
+                    {(intelligence.rarity?.explanation || ["No rarity explanation recorded."]).map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                  {(intelligence.recommendedVerification || []).length ? (
+                    <>
+                      <h3>Before you buy</h3>
+                      <ul className="scout-back-list">
+                        {intelligence.recommendedVerification.map((x) => (
+                          <li key={x}>{x}</li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                </section>
+              ) : null}
+
+              <section className="scout-back-section" aria-label="Sources">
+                <h3>Sources</h3>
+                {sources.length ? (
+                  sources.map((s) => (
+                    <p key={s.url || s.label} className="scout-back-muted">
+                      {s.url ? (
+                        <a href={s.url} target="_blank" rel="noreferrer" onClick={stop}>
+                          {s.label || s.url}
+                        </a>
+                      ) : (
+                        s.label
+                      )}
+                    </p>
+                  ))
+                ) : (
+                  <p className="scout-back-muted">No external sources attached.</p>
+                )}
+                <p className="scout-back-muted">Observed {fmtObserved(intelligence.dataFreshness?.observedAt)}</p>
+              </section>
+            </div>
+
+            <div className="scout-card-actions">
+              {listing.sourceUrl ? (
+                <a href={listing.sourceUrl} target="_blank" rel="noreferrer" onClick={stop} className="is-primary">
+                  View Deal
+                </a>
+              ) : null}
+              {onSave ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    stop(e);
+                    onSave(e);
+                  }}
+                  aria-pressed={saved}
+                  disabled={saving}
+                >
+                  {saved ? "Saved" : saving ? "Saving…" : "Save"}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={(e) => {
+                  stop(e);
+                  setShowWhy((v) => !v);
+                }}
+                aria-expanded={showWhy}
+              >
+                Why This Matters
+              </button>
+            </div>
           </div>
         </div>
       </div>
     </div>
   );
 }
+
+export default memo(ScoutDealCard);
