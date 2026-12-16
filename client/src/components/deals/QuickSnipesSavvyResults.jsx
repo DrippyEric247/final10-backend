@@ -13,6 +13,8 @@ import { isBestMoveDisplayable, resolveDirectItemUrl } from '../../lib/bestMoveL
 import SellerTrustEvidence from '../trust/SellerTrustEvidence';
 import DealShareButton from './DealShareButton';
 import { buildSellerTrustEvidence } from '../../lib/sellerTrustEvidence';
+import ScoutDealDiscoveryResults from '../scoutCards/ScoutDealDiscoveryResults';
+import '../scoutCards/scoutCards.css';
 
 const TRENDING_SNEAKERS = [
   { label: 'Jordan 1', query: 'air jordan 1' },
@@ -486,6 +488,27 @@ export default function QuickSnipesSavvyResults({
   const hiddenSnipeCount = Math.max(0, snipeDeals.length - INITIAL_SNIPE_VISIBLE);
   const showFallbackCard = ranked.length === 0 && Boolean(displayFallback?.item);
 
+  const scoutPackEntries = useMemo(() => {
+    const rows = [];
+    if (heroDeal) {
+      rows.push({
+        key: String(heroDeal.item.itemId ?? heroDeal.item.id ?? ''),
+        item: heroDeal.item,
+        scored: heroDeal,
+        bestMoveBadge: 'Best Move',
+      });
+    }
+    const lane = showAllSnipes ? snipeDeals : visibleSnipes;
+    lane.forEach((scored) => {
+      rows.push({
+        key: String(scored.item.itemId ?? scored.item.id ?? ''),
+        item: scored.item,
+        scored,
+      });
+    });
+    return rows.filter((r) => r.key);
+  }, [heroDeal, showAllSnipes, snipeDeals, visibleSnipes]);
+
   const headerStats = useMemo(() => {
     const n = ranked.length || (displayFallback?.item ? 1 : 0);
     if (!n) return { count: 0, lowComp: false, searchStrength: null };
@@ -642,46 +665,44 @@ export default function QuickSnipesSavvyResults({
         />
       ) : null}
 
-      {heroDeal ? (
-        <section className="mb-8" aria-label="Best Move">
-          <OpportunityCard
-            scored={heroDeal}
-            liveTick={liveTick}
-            variant="hero"
-            onMeaningfulView={onMeaningfulView}
-            saveAlert={saveAlert}
-            openSeller={openSeller}
-            searchQuery={searchQuery}
-            index={0}
-          />
-        </section>
-      ) : null}
-
-      {visibleSnipes.length > 0 ? (
-        <section className="qscc-top-snipes" aria-label="Top Quick Snipes">
-          <div className="flex items-center justify-between gap-3 mb-4">
+      {scoutPackEntries.length > 0 ? (
+        <section className="qscc-top-snipes mb-4" aria-label="Savvy Deal Packs">
+          <div className="flex items-center justify-between gap-3 mb-2">
             <h4 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight">
-              ⚡ Top Quick Snipes
+              Savvy Deal Packs
             </h4>
             <span className="text-xs font-bold text-slate-400">
-              Showing {Math.min(ranked.length, 1 + visibleSnipes.length)} of {headerStats.count}
+              {scoutPackEntries.length} listing{scoutPackEntries.length === 1 ? '' : 's'} · live eBay
             </span>
           </div>
-          <div className="qscc-top-snipes__grid grid gap-5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {visibleSnipes.map((scored, idx) => (
+          <p className="text-xs text-violet-200/85 mb-4">
+            Each pack maps to one real listing. Rarity reflects Final10 signals only — not a profit guarantee.
+          </p>
+          <ScoutDealDiscoveryResults
+            entries={scoutPackEntries}
+            liveTick={liveTick}
+            onSave={(item) => saveAlert(item, searchQuery)}
+            onPackOpened={(item) => onMeaningfulView(item, 'pack_open')}
+            renderListRow={(row) => (
               <OpportunityCard
-                key={scored.item.itemId}
-                scored={scored}
+                scored={
+                  row.scored || {
+                    item: row.item,
+                    risky: false,
+                    savings: 0,
+                    savingsPct: 0,
+                  }
+                }
                 liveTick={liveTick}
-                variant="snipe"
+                variant={row.bestMoveBadge ? 'hero' : 'snipe'}
                 onMeaningfulView={onMeaningfulView}
                 saveAlert={saveAlert}
                 openSeller={openSeller}
                 searchQuery={searchQuery}
-                index={idx + 1}
+                index={0}
               />
-            ))}
-          </div>
+            )}
+          />
           {!showAllSnipes && hiddenSnipeCount > 0 ? (
             <div className="mt-6 flex justify-center">
               <button

@@ -5,6 +5,9 @@ import { evaluateTrustScore, trustScoreInputFromListing } from "../lib/trustScor
 import SavvyRewardBadge from "../components/rewards/SavvyRewardBadge";
 import { groupByBestMove } from "../lib/listingSectionsEngine";
 import ListingSections from "../components/listings/ListingSections";
+import ScoutDealDiscoveryResults from "../components/scoutCards/ScoutDealDiscoveryResults";
+import { readScoutViewPrefs } from "../lib/scoutDealOpenState";
+import "../components/scoutCards/scoutCards.css";
 import F10SaveStarCelebration from "../components/F10SaveStarCelebration";
 import { notifyUniversalProgressRefresh } from "../lib/universalBoostProgress";
 import { pushAssistantSignal } from "../lib/assistantSignals";
@@ -290,6 +293,7 @@ export default function Auctions() {
   const [searchMarketPending, setSearchMarketPending] = useState(false);
   const [error, setError] = useState("");
   const [marketBanner, setMarketBanner] = useState(null);
+  const [scoutViewPrefs, setScoutViewPrefs] = useState(() => readScoutViewPrefs());
   const [watchlistOnly, setWatchlistOnly] = useState(() => {
     try {
       return new URLSearchParams(window.location.search).get("watchlist") === "1";
@@ -852,6 +856,24 @@ export default function Auctions() {
       rankedForCompare: rankedResults,
     };
   }, [baseVisibleItems, auctionsSearchIntent, auctionsItemPool, subTier]);
+
+  const auctionScoutEntries = useMemo(() => {
+    const elapsed = Math.floor((now - startTime) / 1000);
+    return rankEntriesByBestMove(visibleItems).map((entry, idx) => {
+      const t = Number(entry.item.timeRemaining);
+      const sec = Number.isFinite(t) ? Math.max(0, t - elapsed) : null;
+      return {
+        key: auctionListingStableId(entry.item),
+        item: {
+          ...entry.item,
+          timeRemaining: sec,
+          secondsRemaining: sec,
+          isAuction: toNumber(entry.item.buyNowPrice) == null,
+        },
+        bestMoveBadge: idx === 0 ? "Best Move" : null,
+      };
+    });
+  }, [visibleItems, now, startTime]);
 
   const compareSessionKey = useMemo(() => {
     const cats = [...(smartIntent.categories || [])].sort().join(",");
@@ -2066,6 +2088,15 @@ export default function Auctions() {
         </div>
       ) : null}
 
+      {visibleItems.length > 0 ? (
+        <ScoutDealDiscoveryResults
+          className="mb-8"
+          entries={auctionScoutEntries}
+          onViewPrefsChange={setScoutViewPrefs}
+        />
+      ) : null}
+
+      {scoutViewPrefs.viewMode === "list" ? (
       <ListingSections
         groups={auctionDisplayGroups}
         sectionKeys={["bestMove", "worthWatching"]}
@@ -2210,6 +2241,7 @@ export default function Auctions() {
           );
         }}
       />
+      ) : null}
       <style>{`
         @keyframes final10Flash {
           0%, 100% { opacity: 1; text-shadow: 0 0 0 rgba(255,68,68,0); }

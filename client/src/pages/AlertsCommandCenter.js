@@ -12,6 +12,9 @@ import ErrorState from "../components/ui/states/ErrorState";
 import EmptyState from "../components/ui/states/EmptyState";
 import DealPhilosophyBanner from "../components/navigation/DealPhilosophyBanner";
 import "../styles/AlertsCommandCenter.css";
+import ScoutDealDiscoveryResults from "../components/scoutCards/ScoutDealDiscoveryResults";
+import { alertAuctionToListing } from "../lib/listingToDealIntelligence";
+import "../components/scoutCards/scoutCards.css";
 
 const SIGNAL_LINES = [
   "Gamers panic-selling RTX cards tonight.",
@@ -207,13 +210,28 @@ export default function AlertsCommandCenter() {
                     <div className="text-xs text-fuchsia-200 mb-1">{rarity(a)} • {HUNTER_STATES[i % HUNTER_STATES.length]}</div>
                     <div className="text-xs text-gray-300">Target {target(a)} · {SCOUT_LABELS.confidence} {Math.round(Number(a?.minConfidence || 70))}%</div>
                     {(a.matches || []).length > 0 ? (
-                      <div className="mt-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-2 py-1.5 text-[11px] text-emerald-100">
+                      <div className="mt-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-2 py-2 text-[11px] text-emerald-100">
                         <div className="font-bold text-emerald-200/95">
                           {Number(a.triggerCount || (a.matches || []).length)} marketplace hit
                           {Number(a.triggerCount || 0) === 1 ? "" : "s"}
                         </div>
                         <div className="text-emerald-100/90 truncate" title={(a.matches || []).slice(-1)[0]?.auction?.title || ""}>
                           Latest: {(a.matches || []).slice(-1)[0]?.auction?.title || "Listing matched"}
+                        </div>
+                        <div className="mt-3">
+                          <ScoutDealDiscoveryResults
+                            entries={(a.matches || [])
+                              .map((m, mi) => {
+                                const listing = alertAuctionToListing(m.auction);
+                                if (!listing) return null;
+                                return {
+                                  key: String(listing.id || listing.itemId || mi),
+                                  item: listing,
+                                };
+                              })
+                              .filter(Boolean)
+                              .slice(-3)}
+                          />
                         </div>
                       </div>
                     ) : null}

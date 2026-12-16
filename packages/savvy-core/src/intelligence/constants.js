@@ -2,6 +2,8 @@
 
 export const DATA_ORIGINS = Object.freeze({
   LIVE_AUTHORIZED: "live_authorized",
+  /** Live marketplace listing enriched from Final10 / eBay APIs (not MCP staging). */
+  LIVE_LISTING_API: "live_listing_api",
   SYNTHETIC_FIXTURE: "synthetic_fixture",
   USER_CLAIM: "user_claim",
   UNKNOWN: "unknown",
