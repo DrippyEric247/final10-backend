@@ -1,5 +1,9 @@
 const LOCAL_API_ORIGIN = "http://localhost:5000";
 const PRODUCTION_API_ORIGIN = "https://api.final10.app";
+/** Vercel beta host → Railway beta API (never production). */
+const BETA_FRONTEND_HOST = "final10-beta.vercel.app";
+export const BETA_DEPLOYMENT_API_ORIGIN =
+  "https://final10-backend-beta-beta.up.railway.app";
 
 const FORBIDDEN_API_HOSTS = ["api.bestbuy.com", "bestbuy.com"];
 
@@ -27,6 +31,30 @@ function isLocalDevHost() {
   if (typeof window === "undefined") return false;
   const host = window.location.hostname;
   return host === "localhost" || host === "127.0.0.1";
+}
+
+function isBetaFrontendHost() {
+  if (typeof window === "undefined") return false;
+  return window.location.hostname === BETA_FRONTEND_HOST;
+}
+
+function isProductionApiHost(origin) {
+  const host = hostnameFromOrigin(origin);
+  return host === "api.final10.app";
+}
+
+/** Block beta Vercel from calling production API if env is missing or mis-set. */
+function coerceApiOriginForBetaFrontend(origin) {
+  if (!isBetaFrontendHost()) return origin;
+  if (!origin || isProductionApiHost(origin)) {
+    if (typeof console !== "undefined" && origin && isProductionApiHost(origin)) {
+      console.error(
+        "[Final10 API] Beta frontend cannot use production API; using Railway beta API."
+      );
+    }
+    return BETA_DEPLOYMENT_API_ORIGIN;
+  }
+  return origin;
 }
 
 /**
@@ -77,12 +105,14 @@ export function assertFinal10ApiOrigin(origin) {
 export function getApiOrigin() {
   const configured = readConfiguredApiUrl();
   if (configured) {
-    const check = assertFinal10ApiOrigin(configured);
+    const origin = coerceApiOriginForBetaFrontend(configured);
+    const check = assertFinal10ApiOrigin(origin);
     if (!check.ok && typeof console !== "undefined") {
       console.error(`[Final10 API] ${check.reason}`);
     }
-    return configured;
+    return origin;
   }
+  if (isBetaFrontendHost()) return BETA_DEPLOYMENT_API_ORIGIN;
   if (isLocalDevHost()) return LOCAL_API_ORIGIN;
   return PRODUCTION_API_ORIGIN;
 }

@@ -84,6 +84,13 @@ describe('CORS middleware', () => {
     expect(isOriginAllowed('https://final10-client-drippyeric247s-projects.vercel.app')).toBe(true);
   });
 
+  it('allows final10-beta production Vercel hostname', () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.ALLOWED_ORIGINS;
+    expect(isFinal10VercelPreviewOrigin('https://final10-beta.vercel.app')).toBe(true);
+    expect(isOriginAllowed('https://final10-beta.vercel.app')).toBe(true);
+  });
+
   it('parses ALLOWED_ORIGINS JSON arrays', () => {
     process.env.ALLOWED_ORIGINS = '["https://final10.app","https://www.final10.app"]';
     expect(splitOriginCsv(process.env.ALLOWED_ORIGINS)).toEqual([
