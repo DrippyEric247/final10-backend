@@ -9,8 +9,15 @@ import {
   normalizeBestMoveCategory,
   NO_PERFECT_MATCH_MESSAGE,
 } from './bestMoveFallbackConfig';
-import { titleMatchesCategory } from './bestMoveListingValidation';
+import { isBestMoveDisplayable, titleMatchesCategory } from './bestMoveListingValidation';
 import { normalizeInterestCategory } from './categoryInterestProfiles';
+import { acquisitionFromListing } from './scoutIntelligence/couponAcquisition';
+import {
+  NO_RESELL_MESSAGE as NO_RESELL_OPPORTUNITY_MESSAGE,
+  scoreResellOpportunity,
+} from './scoutIntelligence/resellIntelligence';
+
+export { NO_RESELL_OPPORTUNITY_MESSAGE };
 
 export const NO_SUITABLE_BEST_MOVE_MESSAGE =
   'No suitable Best Move matches this search yet.';
@@ -168,6 +175,10 @@ function listingPrice(item) {
   return null;
 }
 
+export function trueAcquisitionBreakdown(item, options = {}) {
+  return acquisitionFromListing(item, options);
+}
+
 export function totalPurchaseCost(item) {
   const price = listingPrice(item);
   if (price == null) return null;
@@ -175,11 +186,25 @@ export function totalPurchaseCost(item) {
   const rawShipping = Number(item?.shippingCost);
   const shippingKnown = free || (Number.isFinite(rawShipping) && rawShipping >= 0);
   const shipping = !shippingKnown ? null : free ? 0 : rawShipping;
+  const listTotal = shipping == null ? price : price + shipping;
+  const couponAdjusted = acquisitionFromListing(item);
+  const couponTotal =
+    couponAdjusted.acquisitionBeforeTax ??
+    couponAdjusted.acquisitionTotal ??
+    null;
+  const useCoupon =
+    couponAdjusted.coupon &&
+    (couponAdjusted.applied || couponAdjusted.itemDiscount > 0) &&
+    couponTotal != null &&
+    shippingKnown;
   return {
     price,
     shipping,
-    total: shipping == null ? price : price + shipping,
+    total: useCoupon ? couponTotal : listTotal,
+    listTotal,
     shippingKnown,
+    coupon: couponAdjusted.coupon ? couponAdjusted : null,
+    couponApplied: Boolean(useCoupon && couponAdjusted.applied),
   };
 }
 
@@ -257,6 +282,12 @@ function conditionPoints(item) {
   return { points: 2, label: item.condition };
 }
 
+export function listingPurchaseFormats(item) {
+  const isAuction = Boolean(item?.isAuction);
+  const isBuyNow = Boolean(item?.isBuyNow) || (item?.buyNowPrice != null && !isAuction);
+  return { isAuction, isBuyNow };
+}
+
 function commerceSignals(item, liveTick) {
   let points = 0;
   const notes = [];
@@ -265,8 +296,7 @@ function commerceSignals(item, liveTick) {
   const bidsKnown = bidsRaw != null && bidsRaw !== '' && Number.isFinite(bids);
   const secondsRaw = Number(item?.secondsRemaining);
   const seconds = Number.isFinite(secondsRaw) ? Math.max(0, secondsRaw - (Number(liveTick) || 0)) : null;
-  const isAuction = Boolean(item?.isAuction);
-  const isBuyNow = Boolean(item?.isBuyNow) || (item?.buyNowPrice != null && !isAuction);
+  const { isAuction, isBuyNow } = listingPurchaseFormats(item);
 
   if (isAuction && !isBuyNow && seconds === 0) {
     return { points: 0, notes, ended: true, bidsKnown, isAuction, isBuyNow };
@@ -473,5 +503,203 @@ export function selectBestMove(items, context = {}) {
     marketCredible: Boolean(row?.marketCredible),
     reason,
     message: kind === 'closest' ? NO_PERFECT_MATCH_MESSAGE : kind === 'none' ? NO_SUITABLE_BEST_MOVE_MESSAGE : '',
+  };
+}
+
+export const NO_QUALIFYING_AUCTION_MESSAGE =
+  'No qualifying auction opportunity available right now.';
+
+export const NO_QUALIFYING_BUY_NOW_MESSAGE =
+  'No qualifying Buy It Now opportunity available right now.';
+
+function evidenceBand(row) {
+  if (!row?.eligible) return 2;
+  if (row.genuine && row.sellerNote && !row.risky) return 0;
+  if (row.risky || !row.sellerNote) return 2;
+  return 1;
+}
+
+export function opportunityBand(row) {
+  const band = evidenceBand(row);
+  if (band === 0) return { id: 'verified', label: 'Verified recommendation' };
+  if (band === 1) return { id: 'eligible', label: 'Eligible opportunity' };
+  return { id: 'limited', label: 'Limited evidence' };
+}
+
+export function compareSavvyRank(a, b) {
+  const band = evidenceBand(a) - evidenceBand(b);
+  if (band) return band;
+  const trust = (b.trustPoints || 0) - (a.trustPoints || 0);
+  if (trust) return trust;
+  const aValue = a.marketCredible ? a.valuePoints || 0 : 0;
+  const bValue = b.marketCredible ? b.valuePoints || 0 : 0;
+  if (bValue !== aValue) return bValue - aValue;
+  return (b.score || 0) - (a.score || 0);
+}
+
+export function explainOpportunityRank(row) {
+  if (!row?.item) return '';
+  const band = evidenceBand(row);
+  const parts = [];
+  if (band === 0) {
+    parts.push('Verified recommendation based on seller evidence and credible listing signals.');
+  } else if (band === 1) {
+    parts.push('Eligible opportunity with usable evidence, behind the verified recommendations.');
+  } else if (row.risky) {
+    parts.push('Lower-confidence opportunity because a material trust concern is disclosed.');
+  } else {
+    parts.push('Lower-confidence opportunity because seller evidence is incomplete.');
+  }
+  if (row.sellerNote) parts.push(row.sellerNote);
+  else parts.push('Seller reputation unavailable.');
+  if (row.market?.credible) {
+    parts.push(`Credible market comparison is about ${Math.round(row.market.savingsPct)}% under the reference.`);
+  } else {
+    parts.push('Market-price evidence is too weak to call this a bargain.');
+  }
+  if (row.commerceNotes?.length) {
+    const note = row.commerceNotes.join(', ');
+    parts.push(`${note.charAt(0).toUpperCase()}${note.slice(1)}.`);
+  }
+  return parts.join(' ');
+}
+
+export function rankSavvyOpportunities(items, context = {}) {
+  const scored = (Array.isArray(items) ? items : []).map((item) => scoreBestMoveListing(item, context));
+  return scored
+    .filter((row) => row.eligible)
+    .sort(compareSavvyRank)
+    .map((row, index) => {
+      const band = opportunityBand(row);
+      return {
+        ...row,
+        rank: index + 1,
+        confidenceBand: band.id,
+        bandLabel: band.label,
+      };
+    });
+}
+
+export function filterSavvyOpportunities(rows, filter, liveTick = 0) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (filter === 'auctions') {
+    return list.filter((row) => listingPurchaseFormats(row.item).isAuction);
+  }
+  if (filter === 'buy_now') {
+    return list.filter((row) => listingPurchaseFormats(row.item).isBuyNow);
+  }
+  if (filter === 'ending_soon') {
+    return list.filter((row) => {
+      if (!listingPurchaseFormats(row.item).isAuction) return false;
+      const secondsRaw = Number(row.item?.secondsRemaining);
+      if (!Number.isFinite(secondsRaw)) return false;
+      const seconds = Math.max(0, secondsRaw - (Number(liveTick) || 0));
+      return seconds > 0 && seconds <= 6 * 60 * 60;
+    });
+  }
+  if (filter === 'lowest_competition') {
+    return list.filter((row) => {
+      const raw = row.item?.bidCount;
+      const bids = Number(raw);
+      return raw != null && raw !== '' && Number.isFinite(bids) && bids <= 8;
+    });
+  }
+  if (filter === 'best_value') {
+    return list.filter((row) => row.marketCredible && Number(row.savings) > 0);
+  }
+  return list;
+}
+
+function withRecommendationSlot(selection, emptyMessage) {
+  const row = (selection.ordered || []).find(
+    (candidate) =>
+      candidate.genuine &&
+      isBestMoveDisplayable(candidate.item, { requireTrust: true, log: false })
+  );
+  if (!row) {
+    return {
+      ...selection,
+      qualifying: false,
+      row: null,
+      item: null,
+      emptyMessage,
+    };
+  }
+  return {
+    ...selection,
+    qualifying: true,
+    row,
+    item: row.item,
+    score: row.score,
+    savings: row.savings,
+    savingsPct: row.savingsPct,
+    marketCredible: Boolean(row.marketCredible),
+    reason: buildSelectionReason(row, { isFallback: false }),
+    emptyMessage: '',
+  };
+}
+
+export function selectDualBestMoves(items, context = {}) {
+  const triple = selectTripleBestMoves(items, context);
+  return { auction: triple.auction, buyNow: triple.buyNow };
+}
+
+function withResellSlot(items, context = {}) {
+  const scored = (Array.isArray(items) ? items : [])
+    .map((item) => {
+      const relevance = assessListingRelevance(item, context);
+      if (!relevance.eligible) return null;
+      const resell = scoreResellOpportunity(item, context);
+      if (!resell.qualifying) return null;
+      const move = scoreBestMoveListing(item, context);
+      if (move.risky || !isBestMoveDisplayable(item, { requireTrust: true, log: false })) return null;
+      return { item, resell, move };
+    })
+    .filter(Boolean)
+    .sort(
+      (a, b) =>
+        b.resell.score - a.resell.score ||
+        (b.resell.estimatedRoiPercent || 0) - (a.resell.estimatedRoiPercent || 0) ||
+        (b.move.score || 0) - (a.move.score || 0)
+    );
+
+  const row = scored[0];
+  if (!row) {
+    return {
+      qualifying: false,
+      row: null,
+      item: null,
+      emptyMessage: NO_RESELL_OPPORTUNITY_MESSAGE,
+    };
+  }
+  const profit = Math.round(row.resell.estimatedNetProfit || 0);
+  const roi = Math.round(row.resell.estimatedRoiPercent || 0);
+  return {
+    qualifying: true,
+    row: row.move,
+    item: row.item,
+    score: row.resell.score,
+    estimatedNetProfit: row.resell.estimatedNetProfit,
+    estimatedRoiPercent: row.resell.estimatedRoiPercent,
+    evidenceConfidence: row.resell.evidenceConfidence,
+    flip: row.resell.flip,
+    reason: `Best Resell Opportunity: about $${profit.toLocaleString('en-US')} estimated net profit at ~${roi}% ROI (coupon-adjusted acquisition when available; not guaranteed).`,
+    emptyMessage: '',
+  };
+}
+
+export function selectTripleBestMoves(items, context = {}) {
+  const list = Array.isArray(items) ? items : [];
+  const auctions = [];
+  const buyNows = [];
+  list.forEach((item) => {
+    const format = listingPurchaseFormats(item);
+    if (format.isAuction) auctions.push(item);
+    if (format.isBuyNow) buyNows.push(item);
+  });
+  return {
+    auction: withRecommendationSlot(selectBestMove(auctions, context), NO_QUALIFYING_AUCTION_MESSAGE),
+    buyNow: withRecommendationSlot(selectBestMove(buyNows, context), NO_QUALIFYING_BUY_NOW_MESSAGE),
+    resell: withResellSlot(list, context),
   };
 }

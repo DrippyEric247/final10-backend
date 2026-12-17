@@ -1,5 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { fetchSavvyMarketJob, reportSavvyMarketIssue, searchSavvyMarket } from '../../lib/savvyMarketApi';
+import { buildItemIntelligence } from '../../lib/scoutIntelligence/itemIntelligence';
+import ScoutResellCalculator from '../scoutIntelligence/ScoutResellCalculator';
+import ScoutCouponBreakdown from '../scoutIntelligence/ScoutCouponBreakdown';
 import {
   isActiveMarketJob,
   recallActiveMarketJob,
@@ -156,6 +159,25 @@ export default function SavvyScoutMarketSearch({ query }) {
   const entity = comparison?.entity;
   const uiStatus = payload?.job?.uiStatus || payload?.uiStatus;
 
+  const itemIntel = useMemo(() => {
+    if (!entity && !comparison) return null;
+    const top = comparison?.offers?.[0];
+    const fair = comparison?.valuation?.profiles?.fairMarket || comparison?.valuation;
+    return buildItemIntelligence({
+      listing: {
+        title: entity?.canonicalName || query,
+        brand: entity?.brand,
+        model: entity?.model,
+        buyNowPrice: top?.price,
+        marketValue: fair?.estimate ?? fair?.amount,
+        marketConfidence: fair?.confidence,
+        marketEvidenceType: fair?.evidenceType,
+        marketStats: { count: fair?.sampleSize },
+      },
+      entity,
+    });
+  }, [entity, comparison, query]);
+
   const retry = () => {
     setPayload(null);
     setError('');
@@ -175,10 +197,11 @@ export default function SavvyScoutMarketSearch({ query }) {
   };
 
   return (
-    <section className="ssm-panel" aria-label="Savvy Scout Market Discovery">
+    <section className="ssm-panel" aria-label="Savvy Scout Research Market">
       <header className="ssm-head">
         <p className="ssm-kicker">Savvy Scout</p>
-        <h2>Market Discovery</h2>
+        <h2>Research Market</h2>
+        <p className="ssm-message">Research products without an active deal — connects to Market Discovery for future refreshes.</p>
       </header>
       <StatusLine status={uiStatus} />
       {payload?.message ? <p className="ssm-message">{payload.message}</p> : null}
@@ -258,6 +281,70 @@ export default function SavvyScoutMarketSearch({ query }) {
             <p>{comparison?.evidence?.standard}</p>
           </article>
         </div>
+      ) : null}
+
+      {itemIntel ? (
+        <div className="ssm-grid">
+          <article className="ssm-intel">
+            <h3>Item intelligence</h3>
+            <p>
+              <strong>Evidence: </strong>
+              {itemIntel.valuation.evidenceLabel === 'insufficient_market_data'
+                ? 'Insufficient market data'
+                : itemIntel.valuation.evidenceLabel === 'verified_market_evidence'
+                  ? 'Verified market evidence'
+                  : itemIntel.valuation.evidenceLabel === 'asking_benchmark'
+                    ? 'Provisional asking benchmark — not completed sales'
+                    : 'Estimated market evidence'}
+            </p>
+            {itemIntel.smartestPriceToPay.amount != null ? (
+              <p>
+                <strong>Smartest price to pay: </strong>
+                {money(itemIntel.smartestPriceToPay.amount, entity?.currency)}
+              </p>
+            ) : null}
+            {itemIntel.quickSellValue != null ? (
+              <p>
+                <strong>Quick Sell Value: </strong>
+                {money(itemIntel.quickSellValue, entity?.currency)}
+              </p>
+            ) : null}
+            {itemIntel.holdValue != null ? (
+              <p>
+                <strong>Hold Value: </strong>
+                {money(itemIntel.holdValue, entity?.currency)}
+              </p>
+            ) : null}
+            {itemIntel.coupon.available ? (
+              <ScoutCouponBreakdown breakdown={itemIntel.trueAcquisitionCost} />
+            ) : (
+              <p className="ssm-message">No verified coupon on this research snapshot.</p>
+            )}
+          </article>
+          <article>
+            <h3>Buy, Enjoy &amp; Resell</h3>
+            <ul>
+              {(itemIntel.resell.buyEnjoyResell.horizons || []).map((h) => (
+                <li key={h.days}>
+                  {h.days} days —{' '}
+                  {h.display.kind === 'profit'
+                    ? `Potential profit ${money(h.display.amount, entity?.currency)}`
+                    : `Est. cost of ownership ${money(h.display.amount, entity?.currency)}`}
+                </li>
+              ))}
+            </ul>
+          </article>
+        </div>
+      ) : null}
+
+      {entity ? (
+        <ScoutResellCalculator
+          listing={{
+            title: entity.canonicalName,
+            buyNowPrice: comparison?.offers?.[0]?.price,
+          }}
+          initialMarketValue={comparison?.valuation?.profiles?.fairMarket?.estimate}
+        />
       ) : null}
 
       {comparison?.competitors?.length ? (

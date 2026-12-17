@@ -32,3 +32,23 @@ export async function setSavvyMarketAdminFlag(enabled) {
   const { data } = await api.post(`${BASE}/admin/flag`, { enabled });
   return data;
 }
+
+export async function computeScoutCouponAcquisition(body) {
+  const { data } = await api.post(`${BASE}/intelligence/coupon`, body);
+  return data;
+}
+
+export async function analyzeScoutResell(body) {
+  const { data } = await api.post(`${BASE}/intelligence/resell`, body);
+  return data;
+}
+
+export async function fetchScoutItemIntelligence(body) {
+  const { data } = await api.post(`${BASE}/intelligence/item`, body);
+  return data;
+}
+
+export async function researchSavvyMarketWithIntelligence(body) {
+  const { data } = await api.post(`${BASE}/intelligence/research`, body);
+  return data;
+}

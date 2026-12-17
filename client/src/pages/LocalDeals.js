@@ -44,6 +44,7 @@ import ErrorState from '../components/ui/states/ErrorState';
 import EmptyState from '../components/ui/states/EmptyState';
 import { useQuery } from '@tanstack/react-query';
 import QuickSnipesSavvyResults from '../components/deals/QuickSnipesSavvyResults';
+import EbayAuthenticityGuaranteeBadge from '../components/ebay/EbayAuthenticityGuaranteeBadge';
 import {
   applyIntentPoolFallback,
   getConfidenceLabel,
@@ -54,8 +55,11 @@ import {
   assessMarketEvidence,
   buildSelectionReason,
   NO_SUITABLE_BEST_MOVE_MESSAGE,
-  selectBestMove,
+  selectTripleBestMoves,
 } from '../lib/bestMoveSelection';
+import { mergeListingPages } from '../lib/listingPages';
+import { ebayFriendlyMessage } from '../lib/ebayClient';
+import ebayService from '../services/ebayService';
 import { buildSellerTrustEvidence, sellerTrustEvidenceSummary } from '../lib/sellerTrustEvidence';
 import { isBestMoveDisplayable } from '../lib/bestMoveListingValidation';
 import { auditQuickSnipes, auditBestMove } from '../lib/auditLog';
@@ -182,12 +186,6 @@ const AI_OPPORTUNITIES = [
   'Camera auctions are ending with low bids.',
 ];
 
-function toMoney(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return '—';
-  return `$${Math.round(n).toLocaleString()}`;
-}
-
 function fmtTime(seconds) {
   const s = Math.max(0, Math.floor(Number(seconds) || 0));
   const m = Math.floor(s / 60);
@@ -213,6 +211,13 @@ const LocalDeals = () => {
   /** When true, avoid overwriting the hunt input (e.g. boost-exhausted modal sync). Resets on tile/wheel/URL. */
   const searchInputUserEditedRef = useRef(false);
   const lanesRef = useRef(null);
+  const scrollWhenReadyRef = useRef(false);
+  const loadingMoreRef = useRef(false);
+  const [extraItems, setExtraItems] = useState([]);
+  const [pageOffset, setPageOffset] = useState(0);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState('');
   const [tierTick, bumpTier] = useReducer((n) => n + 1, 0);
   void tierTick;
   const { intent: smartIntent } = useSearchIntent();
@@ -279,6 +284,7 @@ const LocalDeals = () => {
     if (!preserveCategory) setCategoryId('');
     setHuntLaneLoadingMessage(loadingMessage);
     if (await tryConsumeBoostedCredit()) {
+      scrollWhenReadyRef.current = true;
       setQuery(q);
       trackLocalDealsSearch(q);
       recordSearchSignal(q);
@@ -301,6 +307,7 @@ const LocalDeals = () => {
     if (!preserveCategory) setCategoryId('');
     setHuntLaneLoadingMessage(loadingMessage);
     setBoostedActive(false);
+    scrollWhenReadyRef.current = true;
     setQuery(q);
     trackLocalDealsSearch(q);
     recordSearchSignal(q);
@@ -318,9 +325,6 @@ const LocalDeals = () => {
     } else {
       runModeSearch(q, mode, { preserveCategory, loadingMessage, source });
     }
-    requestAnimationFrame(() => {
-      lanesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
   };
 
   const handleSearchModeChange = useCallback((next) => {
@@ -414,13 +418,28 @@ const LocalDeals = () => {
   }, []);
 
   const listingMode = listingModeForSearchMode(mode);
+  const LISTING_PAGE_SIZE = 30;
   const listings = useEbayListings({
     enabled: Boolean(query || categoryId),
     query,
     categoryId,
     listingMode,
-    limit: 30,
+    limit: LISTING_PAGE_SIZE,
+    offset: 0,
   });
+
+  useEffect(() => {
+    setExtraItems([]);
+    setPageOffset(0);
+    setLoadMoreError('');
+    setLoadingMore(false);
+    loadingMoreRef.current = false;
+  }, [query, categoryId, listingMode]);
+
+  useEffect(() => {
+    if (extraItems.length) return;
+    setHasNextPage(Boolean(listings.data?.pagination?.hasNextPage));
+  }, [listings.data, extraItems.length]);
 
   const wasListingsLoadingRef = useRef(false);
   useEffect(() => {
@@ -431,8 +450,8 @@ const LocalDeals = () => {
   }, [listings.isLoading]);
 
   const sourceItems = useMemo(
-    () => listings.data?.normalizedItems || [],
-    [listings.data?.normalizedItems]
+    () => mergeListingPages(listings.data?.normalizedItems || [], extraItems, listingKey),
+    [listings.data?.normalizedItems, extraItems]
   );
   const { rankById: serverRankById } = useServerListingRanks(sourceItems);
 
@@ -537,27 +556,58 @@ const LocalDeals = () => {
     [visibleItems, liveTick]
   );
 
+  const loadMoreOpportunities = useCallback(async () => {
+    if (loadingMoreRef.current || !hasNextPage || (!query && !categoryId)) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    setLoadMoreError('');
+    const offset = pageOffset + LISTING_PAGE_SIZE;
+    try {
+      const data = await ebayService.searchItems({
+        q: query || undefined,
+        categoryId: categoryId || undefined,
+        listingMode,
+        limit: LISTING_PAGE_SIZE,
+        offset,
+      });
+      const incoming = data?.normalizedItems || data?.items || [];
+      setExtraItems((prev) => {
+        const first = listings.data?.normalizedItems || [];
+        const merged = mergeListingPages(mergeListingPages(first, prev, listingKey), incoming, listingKey);
+        const firstKeys = new Set(first.map((item) => listingKey(item)));
+        return merged.filter((item) => !firstKeys.has(listingKey(item)));
+      });
+      setPageOffset(offset);
+      setHasNextPage(Boolean(data?.pagination?.hasNextPage) && incoming.length > 0);
+    } catch (error) {
+      setLoadMoreError(ebayFriendlyMessage(error));
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [hasNextPage, query, categoryId, pageOffset, listingMode, listings.data]);
+
   const localBestMove = useMemo(() => {
     if (mode !== 'best_move') return null;
-    const selection = selectBestMove(visibleItems, { query, category: categoryId, liveTick });
-    const row = selection.ordered.find((candidate) =>
-      isBestMoveDisplayable(candidate.item, { requireTrust: true, log: false })
-    );
-    if (!row?.item) return null;
-    const trust = Number(row.item.trustScore);
+    const dual = selectTripleBestMoves(visibleItems, { query, category: categoryId, liveTick });
+    const slot = [dual.auction, dual.buyNow, dual.resell]
+      .filter((candidate) => candidate.qualifying && candidate.row?.genuine && candidate.item)
+      .sort((a, b) => (b.score || 0) - (a.score || 0))[0];
+    if (!slot?.item || !isBestMoveDisplayable(slot.item, { requireTrust: true, log: false })) return null;
+    const trust = Number(slot.item.trustScore);
     return {
-      item: row.item,
-      savings: row.savings,
-      savingsPct: row.savingsPct,
+      item: slot.item,
+      savings: slot.savings,
+      savingsPct: slot.savingsPct,
       trustScore: Number.isFinite(trust) ? trust : 0,
       confidence: getConfidenceLabel(Number.isFinite(trust) ? trust : 0),
-      pickReason: buildSelectionReason(row, { isFallback: !row.genuine }),
-      source: row.genuine ? 'quick_snipes' : 'quick_snipes_relaxed',
-      isFallback: !row.genuine,
-      kind: row.genuine ? 'best_move' : 'closest',
-      extraordinary: Boolean(row.genuine && row.marketCredible && row.savingsPct >= 18),
-      marketCredible: row.marketCredible,
-      message: row.genuine ? '' : selection.message,
+      pickReason: buildSelectionReason(slot.row, { isFallback: false }),
+      source: 'quick_snipes',
+      isFallback: false,
+      kind: 'best_move',
+      extraordinary: Boolean(slot.marketCredible && slot.savingsPct >= 18),
+      marketCredible: slot.marketCredible,
+      message: '',
     };
   }, [mode, visibleItems, categoryId, query, liveTick]);
 
@@ -576,6 +626,23 @@ const LocalDeals = () => {
   });
 
   const fallbackBestMove = localBestMove || externalFallbackQuery.data || null;
+
+  useEffect(() => {
+    if (!scrollWhenReadyRef.current || !hasSearchContext) return undefined;
+    if (listings.isLoading || listings.isFetching) return undefined;
+    scrollWhenReadyRef.current = false;
+    const frame = requestAnimationFrame(() => {
+      lanesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [
+    hasSearchContext,
+    listings.isLoading,
+    listings.isFetching,
+    listings.error,
+    listings.data,
+    visibleItems.length,
+  ]);
 
   useScoutScanRegistration(
     'local-deals-fallback',
@@ -696,12 +763,14 @@ const LocalDeals = () => {
       ];
     }
     const top = visibleItems.slice(0, 5);
-    return top.flatMap((item, idx) => {
+    return top.flatMap((item) => {
       const title = String(item.title || 'Deal').split(' ').slice(0, 4).join(' ');
-      return [
-        `User ${idx + 1} saved ${toMoney((item.marketValue || 0) - (item.buyNowPrice || item.currentBidPrice || item.price || 0))} on ${title}`,
-        `${Math.max(1, Number(item.bidCount) || 1)} users watching ${title}`,
-      ];
+      const lines = [`Someone viewed ${title}`];
+      const bids = Number(item.bidCount);
+      if (item.bidCount != null && item.bidCount !== '' && Number.isFinite(bids)) {
+        lines.push(`${bids} bid${bids === 1 ? '' : 's'} on ${title}`);
+      }
+      return lines;
     });
   }, [visibleItems]);
 
@@ -800,6 +869,12 @@ const LocalDeals = () => {
           ) : null}
         </div>
 
+        {mode === 'best_move' && !hasSearchContext ? (
+          <section className="qscc-glass rounded-2xl p-6 text-center text-slate-300">
+            Run a hunt to compare the best auction and the best Buy It Now opportunity.
+          </section>
+        ) : null}
+        {mode !== 'best_move' ? (
         <section className="qscc-live-hero">
           {heroItem ? (
             <>
@@ -817,6 +892,7 @@ const LocalDeals = () => {
                   {mode === 'best_move' && localBestMove?.kind === 'closest' ? (
                     <span className="px-3 py-1 rounded-full text-xs font-black bg-cyan-300/90 text-slate-950">Closest relevant option</span>
                   ) : null}
+                  <EbayAuthenticityGuaranteeBadge item={heroItem} />
                   <span className="px-3 py-1 rounded-full text-xs bg-slate-900/75 border border-white/20">{heroSellerLabel}</span>
                   {heroBidsKnown ? (
                     <span className="px-3 py-1 rounded-full text-xs bg-slate-900/75 border border-white/20">
@@ -852,6 +928,7 @@ const LocalDeals = () => {
             </div>
           )}
         </section>
+        ) : null}
 
         <section className="qscc-glass rounded-2xl p-5 sm:p-6">
           <h3 className="text-2xl font-black text-white mb-4">🎯 What are you hunting today?</h3>
@@ -889,9 +966,15 @@ const LocalDeals = () => {
               setShowPass={setShowPass}
               runHunt={runHunt}
               onMeaningfulView={onMeaningfulView}
-              fallbackBestMove={fallbackBestMove}
+              fallbackBestMove={mode === 'best_move' ? null : fallbackBestMove}
               searchQuery={query}
               category={categoryId}
+              hasMore={hasNextPage}
+              loadingMore={loadingMore}
+              loadMoreError={loadMoreError}
+              onLoadMore={loadMoreOpportunities}
+              resultsStale={Boolean(listings.data?.stale)}
+              searchFailed={Boolean(listings.error)}
             />
           ) : null}
         </section>

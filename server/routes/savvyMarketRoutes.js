@@ -26,6 +26,7 @@ const { describeSourceGaps } = require('../services/savvyMarket/collectorIntelli
 const { DISCOVERY_MODES, COLLECTOR_CATEGORIES } = require('../services/savvyMarket/collectorIntelligence/constants');
 const { createMemoryMarketStore } = require('../services/savvyMarket/memoryMarketStore');
 const { describeMarketDatabase, marketDatabaseGuard } = require('../services/savvyMarket/marketConnection');
+const scoutIntelligence = require('../lib/scoutIntelligence');
 
 const router = express.Router();
 const store = createMongoMarketStore();
@@ -48,6 +49,46 @@ const reportSchema = Joi.object({
 
 const flagSchema = Joi.object({
   enabled: Joi.boolean().required(),
+});
+
+const couponIntelSchema = Joi.object({
+  listPrice: Joi.number().positive().required(),
+  shipping: Joi.number().min(0).optional(),
+  tax: Joi.number().min(0).optional(),
+  customerEligible: Joi.boolean().optional(),
+  coupon: Joi.object({
+    code: Joi.string().max(64).optional(),
+    percentOff: Joi.number().min(0).max(100).optional(),
+    fixedDiscount: Joi.number().min(0).optional(),
+    maxDiscount: Joi.number().min(0).optional(),
+    minimumPurchase: Joi.number().min(0).optional(),
+    expiresAt: Joi.string().isoDate().optional(),
+    accountSpecific: Joi.boolean().optional(),
+    verificationStatus: Joi.string()
+      .valid('verified', 'conditional', 'unverified', 'unavailable')
+      .optional(),
+    sourceUrl: Joi.string().uri().max(500).optional(),
+    lastVerifiedAt: Joi.string().isoDate().optional(),
+  }).optional(),
+});
+
+const resellIntelSchema = Joi.object({
+  listing: Joi.object().unknown(true).optional(),
+  listPrice: Joi.number().positive().optional(),
+  shipping: Joi.number().min(0).optional(),
+  sellChannelId: Joi.string().max(40).optional(),
+  outboundShipping: Joi.number().min(0).optional(),
+  packaging: Joi.number().min(0).optional(),
+  insurance: Joi.number().min(0).optional(),
+  otherExpenses: Joi.number().min(0).optional(),
+  targetProfit: Joi.number().optional(),
+  targetRoiPercent: Joi.number().optional(),
+  mode: Joi.string().valid('quick_flip', 'buy_enjoy_resell', 'hold_value').optional(),
+});
+
+const itemIntelSchema = Joi.object({
+  listing: Joi.object().unknown(true).required(),
+  entity: Joi.object().unknown(true).optional(),
 });
 
 const collectorDiscoverSchema = Joi.object({
@@ -90,6 +131,71 @@ router.get('/status', (req, res) => {
 
 router.use(auth);
 router.use(marketValueLimiter);
+
+router.post('/intelligence/coupon', validateRequest(couponIntelSchema), (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    success: true,
+    result: scoutIntelligence.computeCouponAcquisition(req.body),
+    dataSource: req.body.coupon ? 'user_supplied_or_api' : 'listing_price_only',
+  });
+});
+
+router.post('/intelligence/resell', validateRequest(resellIntelSchema), (req, res) => {
+  const mode = req.body.mode || 'quick_flip';
+  let result;
+  if (mode === 'buy_enjoy_resell') result = scoutIntelligence.analyzeBuyEnjoyResell(req.body);
+  else if (mode === 'hold_value') result = scoutIntelligence.analyzeHoldValue(req.body);
+  else result = scoutIntelligence.analyzeQuickFlip(req.body);
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, mode, result });
+});
+
+router.post('/intelligence/item', validateRequest(itemIntelSchema), (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    success: true,
+    intelligence: scoutIntelligence.buildItemIntelligence(req.body),
+  });
+});
+
+router.post('/intelligence/research', requireEnabled, marketDatabaseGuard, validateRequest(searchSchema), async (req, res, next) => {
+  try {
+    const result = await searchMarket(req.body, {
+      store,
+      provider: resolveLiveProvider(),
+      workerRunning: isSavvyMarketWorkerEnabled(),
+      runInline: false,
+      allowFixtures: false,
+    });
+    const body = result.body || {};
+    const comparison = body.comparison || null;
+    const topOffer = comparison?.offers?.[0] || comparison?.verifiedOffers?.[0];
+    const fair = comparison?.valuation?.profiles?.fairMarket || comparison?.valuation;
+    const listing = topOffer
+      ? {
+          title: body.entity?.canonicalName || req.body.query,
+          buyNowPrice: topOffer.price,
+          marketValue: fair?.estimate ?? fair?.amount,
+          marketConfidence: fair?.confidence,
+          marketEvidenceType: fair?.evidenceType,
+        }
+      : { title: req.body.query };
+    const intelligence = scoutIntelligence.buildItemIntelligence({
+      listing,
+      entity: body.entity || null,
+    });
+    res.status(result.httpStatus).json({
+      ...body,
+      itemIntelligence: intelligence,
+      researchNote: topOffer
+        ? 'Item intelligence merged with Market Discovery job results.'
+        : 'Discovery in progress or insufficient offers — intelligence uses query stub until refresh completes.',
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.post('/search', requireEnabled, marketDatabaseGuard, validateRequest(searchSchema), async (req, res, next) => {
   try {

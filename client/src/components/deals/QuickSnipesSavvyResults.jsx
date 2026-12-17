@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { emitPowerToast } from '../../lib/final10PowerFeedback';
 import { trackQuickSnipeAction } from '../../lib/analytics';
@@ -7,12 +7,20 @@ import { hasAuthTokenForRanking } from '../../lib/serverListingRanking';
 import { SAVVY_SCOUT } from '../../config/savvyScoutBranding';
 import QuickSnipeSavvyRewards from './QuickSnipeSavvyRewards';
 import { getConfidenceLabel, rankQuickSnipeListings } from '../../lib/quickSnipesBestMove';
-import { buildSelectionReason, NO_SUITABLE_BEST_MOVE_MESSAGE, selectBestMove } from '../../lib/bestMoveSelection';
+import {
+  explainOpportunityRank,
+  filterSavvyOpportunities,
+  NO_SUITABLE_BEST_MOVE_MESSAGE,
+  rankSavvyOpportunities,
+  selectTripleBestMoves,
+} from '../../lib/bestMoveSelection';
+import DualBestMoveSlots from './DualBestMoveSlots';
 import ListingCardImage from '../listings/ListingCardImage';
 import { NO_PERFECT_MATCH_MESSAGE } from '../../lib/bestMoveFallbackConfig';
 import { isBestMoveDisplayable, resolveDirectItemUrl } from '../../lib/bestMoveListingValidation';
 import SellerTrustEvidence from '../trust/SellerTrustEvidence';
 import DealShareButton from './DealShareButton';
+import EbayAuthenticityGuaranteeBadge from '../ebay/EbayAuthenticityGuaranteeBadge';
 import { buildSellerTrustEvidence } from '../../lib/sellerTrustEvidence';
 
 const TRENDING_SNEAKERS = [
@@ -77,16 +85,6 @@ function sellerUsername(item) {
   return String(item.sellerUsername || '').trim();
 }
 
-function feedbackCount(item) {
-  const s = item.seller;
-  if (s && typeof s === 'object') {
-    const n = Number(s.feedbackScore ?? s.feedbackCount);
-    if (Number.isFinite(n)) return n;
-  }
-  const flat = Number(item.sellerFeedbackCount ?? item.sellerFeedbackScore);
-  return Number.isFinite(flat) ? flat : 0;
-}
-
 function accountAgeDays(item) {
   const s = item.seller;
   if (s && typeof s === 'object') {
@@ -112,9 +110,11 @@ function imageCount(item) {
  * Derive Savvy trust chips from listing + trust engine outputs already on the item.
  */
 function buildTrustBadges(item) {
+  const evidence = buildSellerTrustEvidence(item);
+  if (evidence.evidenceState === 'SELLER_DATA_UNAVAILABLE') return [];
   const badges = [];
   const trust = Number(item.trustScore) || 0;
-  const fb = feedbackCount(item);
+  const fb = evidence.feedbackCount;
   const age = accountAgeDays(item);
   const imgs = imageCount(item);
   const price = Number(item.buyNowPrice ?? item.currentBidPrice ?? item.price ?? 0);
@@ -136,7 +136,7 @@ function buildTrustBadges(item) {
   if (trust >= 55 && item.safeToRecommend && !item.savvyWarningHeadline && market > 0 && price > 0 && price >= market * 0.35) {
     badges.push({ key: 'lowrisk', label: 'LOW RISK', icon: '✓', tone: 'slate' });
   }
-  if ((age != null && age < 120) || (fb < 10 && fb >= 0)) {
+  if ((age != null && age < 120) || (fb != null && fb < 10)) {
     badges.push({ key: 'new', label: 'NEW SELLER WARNING', icon: '⚠️', tone: 'orange' });
   }
   if (!item.safeToRecommend || trust < 38 || suspiciousTitle || (market > 0 && price > 0 && price < market * 0.12)) {
@@ -159,9 +159,14 @@ function buildTrustBadges(item) {
 
 function buildSnipeTags(scored) {
   const tags = [];
-  const bids = Number(scored?.item?.bidCount || 0);
+  const bidsRaw = scored?.item?.bidCount;
+  const bids = Number(bidsRaw);
+  const bidsKnown = bidsRaw != null && bidsRaw !== '' && Number.isFinite(bids);
   const evidence = buildSellerTrustEvidence(scored?.item || {});
-  if (bids <= 2) tags.push({ key: 'lowcomp', label: 'LOW COMPETITION', tone: 'hot' });
+  if (evidence.evidenceState === 'SELLER_DATA_UNAVAILABLE') {
+    return tags;
+  }
+  if (bidsKnown && bids <= 2) tags.push({ key: 'lowcomp', label: 'LOW COMPETITION', tone: 'hot' });
   if (
     (evidence.positiveFeedbackPercent || 0) >= 98 &&
     (evidence.feedbackCount || 0) >= 100
@@ -248,6 +253,7 @@ function OpportunityCard({
         />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent opacity-90 pointer-events-none" />
         <div className="absolute top-2 left-2 right-2 flex flex-wrap gap-1">
+          <EbayAuthenticityGuaranteeBadge item={item} />
           {snipeTags.map((t) => (
             <span key={t.key} className={`qscc-snipe-tag qscc-snipe-tag--${t.tone}`}>
               {t.label}
@@ -404,6 +410,7 @@ function BestMoveFallbackCard({
         </div>
         <div className="p-5 sm:p-6 flex flex-col bg-gradient-to-b from-slate-900/50 to-slate-950">
           <h4 className="text-white font-bold text-lg leading-snug line-clamp-3">{item.title}</h4>
+          <EbayAuthenticityGuaranteeBadge item={item} className="mt-2" />
           <div className="mt-3 text-sm text-slate-300 space-y-1.5">
             <div><span className="text-slate-400">Price:</span> <span className="font-bold text-white">{toMoney(price)}</span></div>
             {savings > 0 ? (
@@ -479,6 +486,106 @@ function TrendingRow({ title, chips, runHunt }) {
   );
 }
 
+function RankedOpportunityCard({ row, liveTick, onMeaningfulView, saveAlert, openSeller, searchQuery }) {
+  const item = row.item;
+  const url = resolveDirectItemUrl(item);
+  const price = Number(item.buyNowPrice ?? item.currentBidPrice ?? item.price);
+  const priceKnown = Number.isFinite(price) && price > 0;
+  const secondsRaw = Number(item.secondsRemaining);
+  const secondsKnown = Number.isFinite(secondsRaw);
+  const seconds = secondsKnown ? Math.max(0, secondsRaw - liveTick) : null;
+  const bidsRaw = item.bidCount;
+  const bids = Number(bidsRaw);
+  const bidsKnown = bidsRaw != null && bidsRaw !== '' && Number.isFinite(bids);
+  const showSavings = row.marketCredible && Number(row.savings) > 0;
+  const verified = row.confidenceBand === 'verified';
+
+  return (
+    <article className={`qscc-savvy-card rounded-2xl overflow-hidden flex flex-col ${row.risky ? 'qscc-savvy-card--risky' : ''}`}>
+      <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2">
+        <span className="text-[10px] font-black tracking-[0.16em] text-cyan-200 uppercase">#{row.rank}</span>
+        <span className="text-[10px] font-black tracking-wide text-slate-200 uppercase">{row.bandLabel}</span>
+      </div>
+      <div className="relative aspect-[4/3] bg-slate-950">
+        <ListingCardImage
+          item={item}
+          alt={String(item.title || 'Listing')}
+          aspectRatio="4 / 3"
+          borderRadius="0"
+          frameClassName="absolute inset-0 w-full h-full bg-slate-950"
+        />
+      </div>
+      <div className="p-4 flex flex-col flex-1 gap-2">
+        <h5 className="text-white font-bold leading-snug line-clamp-2">{item.title}</h5>
+        <p className="text-xs text-slate-300">
+          {item.isAuction ? 'Current bid' : 'Price'}: {priceKnown ? toMoney(price) : 'Unavailable'}
+        </p>
+        {item.isAuction && secondsKnown ? (
+          <p className="text-xs text-slate-300">Time remaining: {seconds === 0 ? 'Ended' : fmtTime(seconds)}</p>
+        ) : null}
+        {item.isAuction ? (
+          <p className="text-xs text-slate-300">
+            Bidder competition: {bidsKnown ? `${bids} bid${bids === 1 ? '' : 's'}` : 'Bidder count unavailable'}
+          </p>
+        ) : null}
+        <SellerTrustEvidence listing={item} compact showDetailsToggle={false} />
+        {showSavings ? (
+          <p className="text-sm font-black text-emerald-300">Potential savings {toMoney(row.savings)}</p>
+        ) : (
+          <p className="text-xs text-slate-400">Market comparison is not strong enough to estimate savings.</p>
+        )}
+        <p className="text-xs leading-relaxed text-violet-100/90">{explainOpportunityRank(row)}</p>
+        {verified ? null : (
+          <p className="text-[11px] text-slate-400">This listing is not a verified Best Move.</p>
+        )}
+        <div className="mt-auto flex flex-wrap gap-2 pt-2">
+          <button
+            type="button"
+            className="qscc-savvy-btn qscc-savvy-btn--buy"
+            onClick={() => {
+              onMeaningfulView(item, 'opportunity_view');
+              if (url) window.open(url, '_blank', 'noopener,noreferrer');
+            }}
+          >
+            View Opportunity
+          </button>
+          <button type="button" className="qscc-savvy-btn qscc-savvy-btn--accent" onClick={() => saveAlert(item, searchQuery)}>
+            Save alert
+          </button>
+          <button type="button" className="qscc-savvy-btn qscc-savvy-btn--ghost" disabled={!sellerUsername(item)} onClick={() => openSeller(item)}>
+            View seller
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function LoadMoreControls({ hasMore, loadingMore, loadMoreError, onLoadMore }) {
+  if (!hasMore && !loadMoreError && !loadingMore) return null;
+  return (
+    <div className="mt-6 flex flex-col items-center gap-3">
+      {loadMoreError ? (
+        <p className="text-sm text-rose-200 text-center" role="alert">{loadMoreError}</p>
+      ) : null}
+      {hasMore ? (
+        <button type="button" className="qscc-view-all-btn" onClick={() => onLoadMore?.()} disabled={loadingMore || !onLoadMore}>
+          {loadingMore ? 'Loading more…' : 'Load More'}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+const OPPORTUNITY_FILTERS = [
+  { id: 'all', label: 'All Opportunities' },
+  { id: 'auctions', label: 'Auctions' },
+  { id: 'buy_now', label: 'Buy It Now' },
+  { id: 'ending_soon', label: 'Ending Soon' },
+  { id: 'lowest_competition', label: 'Lowest Competition' },
+  { id: 'best_value', label: 'Best Value' },
+];
+
 export default function QuickSnipesSavvyResults({
   loading,
   items,
@@ -491,13 +598,30 @@ export default function QuickSnipesSavvyResults({
   fallbackBestMove = null,
   searchQuery = '',
   category = '',
+  hasMore = false,
+  loadingMore = false,
+  loadMoreError = '',
+  onLoadMore,
+  resultsStale = false,
+  searchFailed = false,
 }) {
   const [banner, setBanner] = useState('');
   const [showAllSnipes, setShowAllSnipes] = useState(false);
+  const [opportunityFilter, setOpportunityFilter] = useState('all');
+  const opportunitiesRef = useRef(null);
 
   useEffect(() => {
     setShowAllSnipes(false);
-  }, [searchQuery, items?.length]);
+    setOpportunityFilter('all');
+  }, [searchQuery, category]);
+
+  useEffect(() => {
+    if (!showAllSnipes) return undefined;
+    const frame = requestAnimationFrame(() => {
+      opportunitiesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [showAllSnipes]);
 
   const ranked = useMemo(() => {
     const all = rankQuickSnipeListings(items || [], liveTick);
@@ -511,51 +635,32 @@ export default function QuickSnipesSavvyResults({
       : null;
   }, [fallbackBestMove]);
 
-  const bestMoveView = useMemo(() => {
+  const dualMoves = useMemo(() => {
     if (mode !== 'best_move') return null;
-    const selection = selectBestMove(items || [], { query: searchQuery, category, liveTick });
-    const ordered = selection.ordered.filter((row) =>
-      isBestMoveDisplayable(row.item, { requireTrust: true, log: false })
-    );
-    const heroRow = ordered.find((row) => row.genuine) || null;
-    const closestRow = heroRow ? null : ordered[0] || null;
-    const toCard = (row, isFallback) => ({
-      item: row.item,
-      savings: row.marketCredible ? row.savings : 0,
-      savingsPct: row.marketCredible ? row.savingsPct : 0,
-      risky: Boolean(row.risky),
-      marketCredible: Boolean(row.marketCredible),
-      pickReason: buildSelectionReason(row, { isFallback }),
-      confidenceScore: Number(row.item.trustScore) || 0,
-      confidence: getConfidenceLabel(Number(row.item.trustScore) || 0),
-    });
-    return {
-      hero: heroRow ? toCard(heroRow, false) : null,
-      closest: closestRow ? toCard(closestRow, true) : null,
-      others: ordered
-        .filter((row) => row !== heroRow && row !== closestRow)
-        .map((row) => toCard(row, !row.genuine)),
-      honestEmpty: !heroRow && !closestRow,
-    };
+    return selectTripleBestMoves(items || [], { query: searchQuery, category, liveTick });
   }, [mode, items, searchQuery, category, liveTick]);
 
-  const heroDeal = mode === 'best_move' ? bestMoveView?.hero || null : ranked[0] || null;
-  const snipeDeals = mode === 'best_move' ? bestMoveView?.others || [] : ranked.slice(1);
-  const closestFallback =
-    mode === 'best_move'
-      ? bestMoveView?.closest || (!items?.length ? displayFallback : null)
-      : null;
+  const savvyRanked = useMemo(() => {
+    if (mode !== 'best_move') return [];
+    const presentable = (items || []).filter((item) =>
+      isBestMoveDisplayable(item, { requireTrust: true, log: false })
+    );
+    return rankSavvyOpportunities(presentable, { query: searchQuery, category, liveTick });
+  }, [mode, items, searchQuery, category, liveTick]);
+
+  const filteredOpportunities = useMemo(
+    () => filterSavvyOpportunities(savvyRanked, opportunityFilter, liveTick),
+    [savvyRanked, opportunityFilter, liveTick]
+  );
+
+  const heroDeal = mode === 'best_move' ? null : ranked[0] || null;
+  const snipeDeals = mode === 'best_move' ? [] : ranked.slice(1);
   const INITIAL_SNIPE_VISIBLE = 11;
   const visibleSnipes = showAllSnipes ? snipeDeals : snipeDeals.slice(0, INITIAL_SNIPE_VISIBLE);
   const hiddenSnipeCount = Math.max(0, snipeDeals.length - INITIAL_SNIPE_VISIBLE);
-  const showFallbackCard =
-    mode === 'best_move'
-      ? Boolean(closestFallback?.item)
-      : ranked.length === 0 && Boolean(displayFallback?.item);
-  const honestBestMoveEmpty = mode === 'best_move' && Boolean(bestMoveView?.honestEmpty) && !showFallbackCard;
+  const showFallbackCard = mode !== 'best_move' && ranked.length === 0 && Boolean(displayFallback?.item);
 
-  const headerPool =
-    mode === 'best_move' ? [heroDeal, closestFallback, ...snipeDeals].filter((row) => row?.item) : ranked;
+  const headerPool = mode === 'best_move' ? savvyRanked : ranked;
   const headerStats = (() => {
     const n = headerPool.length;
     if (!n) return { count: 0, lowComp: false, searchStrength: null };
@@ -633,7 +738,7 @@ export default function QuickSnipesSavvyResults({
     );
   }
 
-  if (honestBestMoveEmpty || (!ranked.length && !showFallbackCard && !heroDeal)) {
+  if (mode !== 'best_move' && !ranked.length && !showFallbackCard && !heroDeal) {
     return (
       <div className="qscc-savvy-wrap qscc-glass rounded-2xl border border-violet-500/25 p-5 sm:p-8">
         <div className="rounded-2xl border border-slate-600/40 bg-slate-900/40 px-5 py-8 text-center">
@@ -656,6 +761,27 @@ export default function QuickSnipesSavvyResults({
       {banner ? (
         <div className="mb-4 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-100" role="status">
           {banner}
+        </div>
+      ) : null}
+
+      {mode === 'best_move' && dualMoves ? (
+        <DualBestMoveSlots
+          auction={dualMoves.auction}
+          buyNow={dualMoves.buyNow}
+          resell={dualMoves.resell}
+          liveTick={liveTick}
+          onView={onMeaningfulView}
+          searchFailed={searchFailed}
+        />
+      ) : null}
+
+      {mode === 'best_move' ? (
+        <div className="flex justify-center mb-8">
+          {!showAllSnipes ? (
+            <button type="button" className="qscc-view-all-btn" onClick={() => setShowAllSnipes(true)}>
+              View All {headerStats.count} Opportunities
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -708,9 +834,13 @@ export default function QuickSnipesSavvyResults({
         </div>
       </div>
 
+      {resultsStale ? (
+        <p className="mb-4 text-xs text-amber-200">These results are from an earlier search and may not be current.</p>
+      ) : null}
+
       {showFallbackCard ? (
         <BestMoveFallbackCard
-          fallback={mode === 'best_move' ? closestFallback : displayFallback}
+          fallback={displayFallback}
           liveTick={liveTick}
           onMeaningfulView={onMeaningfulView}
           saveAlert={saveAlert}
@@ -734,19 +864,19 @@ export default function QuickSnipesSavvyResults({
       ) : null}
 
       {visibleSnipes.length > 0 ? (
-        <section className="qscc-top-snipes" aria-label="Top Quick Snipes">
+        <section ref={opportunitiesRef} className="qscc-top-snipes scroll-mt-24" aria-label="Top Quick Snipes">
           <div className="flex items-center justify-between gap-3 mb-4">
             <h4 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight">
               ⚡ Top Quick Snipes
             </h4>
             <span className="text-xs font-bold text-slate-400">
-              Showing {Math.min(ranked.length, 1 + visibleSnipes.length)} of {headerStats.count}
+              Showing {(heroDeal ? 1 : 0) + visibleSnipes.length} of {headerStats.count}
             </span>
           </div>
           <div className="qscc-top-snipes__grid grid gap-5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {visibleSnipes.map((scored, idx) => (
               <OpportunityCard
-                key={scored.item.itemId}
+                key={`${scored.item.itemId || scored.item.title || 'snipe'}-${idx}`}
                 scored={scored}
                 liveTick={liveTick}
                 variant="snipe"
@@ -768,12 +898,66 @@ export default function QuickSnipesSavvyResults({
                 View All {headerStats.count} Opportunities
               </button>
             </div>
-          ) : null}
+          ) : (
+            <LoadMoreControls
+              hasMore={hasMore}
+              loadingMore={loadingMore}
+              loadMoreError={loadMoreError}
+              onLoadMore={onLoadMore}
+            />
+          )}
         </section>
-      ) : mode === 'best_move' && (heroDeal || closestFallback) && snipeDeals.length === 0 ? (
-        <p className="text-sm text-slate-300 text-center py-2">1 relevant opportunity matches this search.</p>
-      ) : ranked.length === 1 ? (
+      ) : mode !== 'best_move' && ranked.length === 1 ? (
         <p className="text-sm text-slate-300 text-center py-2">1 opportunity found — scout is widening the search for more.</p>
+      ) : null}
+
+      {mode === 'best_move' && showAllSnipes ? (
+        <section ref={opportunitiesRef} className="qscc-top-snipes scroll-mt-24 mt-8" aria-label="All Savvy Opportunities">
+          <h4 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight">All Savvy Opportunities</h4>
+          <p className="mt-2 text-sm text-slate-300 max-w-2xl">
+            From the Savviest opportunities to the rest — ranked by trust, value, and opportunity.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {OPPORTUNITY_FILTERS.map((filter) => (
+              <button
+                key={filter.id}
+                type="button"
+                className={`qscc-savvy-pill ${opportunityFilter === filter.id ? 'qscc-savvy-pill--cyan' : ''}`}
+                aria-pressed={opportunityFilter === filter.id}
+                onClick={() => setOpportunityFilter(filter.id)}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
+          {filteredOpportunities.length ? (
+            <div className="qscc-top-snipes__grid grid gap-5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 mt-5">
+              {filteredOpportunities.map((row) => (
+                <RankedOpportunityCard
+                  key={`${row.item.itemId || row.item.title || 'opportunity'}-${row.rank}`}
+                  row={row}
+                  liveTick={liveTick}
+                  onMeaningfulView={onMeaningfulView}
+                  saveAlert={saveAlert}
+                  openSeller={openSeller}
+                  searchQuery={searchQuery}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="mt-5 text-sm text-slate-300 text-center">
+              {searchFailed
+                ? 'Listings could not be loaded. Retry the search to browse opportunities.'
+                : 'No eligible opportunities match this view.'}
+            </p>
+          )}
+          <LoadMoreControls
+            hasMore={hasMore}
+            loadingMore={loadingMore}
+            loadMoreError={loadMoreError}
+            onLoadMore={onLoadMore}
+          />
+        </section>
       ) : null}
     </div>
   );
