@@ -2,6 +2,11 @@ import React, { memo, useLayoutEffect, useRef, useState } from "react";
 import { RARITY_COLORS, DATA_ORIGINS } from "@savvy/core/intelligence";
 import coinImage from "../../assets/savvy-points-coin.png";
 import { useCardTilt, useInView } from "./useCardTilt";
+import { AUTHENTICITY_CHECK_EXPLANATION } from "../../lib/authenticityGuaranteeCard";
+import {
+  EbayMoneyBackGuaranteeBackSection,
+  EbayMoneyBackGuaranteeChip,
+} from "../ebay/EbayMoneyBackGuarantee";
 import "./scoutCards.css";
 
 const PARTICLE_COUNT = { common: 0, rare: 4, epic: 5, legendary: 6, mythic: 6 };
@@ -97,6 +102,18 @@ function ScoutDealCard({
   const seller = intelligence.sellerEvidence || {};
   const sources = intelligence.sources || [];
   const particles = PARTICLE_COUNT[tier] || 0;
+  const authenticity = intelligence.authenticity;
+  const authState =
+    authenticity?.cardState === "eligible" || authenticity?.cardState === "check"
+      ? authenticity.cardState
+      : authenticity?.state === "eligible" || authenticity?.state === "check"
+        ? authenticity.state
+        : null;
+  const authShield = authenticity?.shieldShort || authenticity?.shortLabel;
+  const authHeadline = authenticity?.shieldLabel || authenticity?.label;
+  const riskWarning = authenticity?.riskWarning;
+  const authEvidence = authenticity?.evidence || [];
+  const moneyBack = intelligence.moneyBackGuarantee;
 
   const toggle = (event) => {
     moveFocus.current = event.currentTarget === document.activeElement;
@@ -180,6 +197,29 @@ function ScoutDealCard({
                 <span className="scout-card-price">{money(listing.price, currency)}</span>
               </div>
               <h2 className="scout-card-title">{listing.title}</h2>
+              {moneyBack?.applicable ? (
+                <EbayMoneyBackGuaranteeChip intelligence={intelligence} compact={compact} />
+              ) : null}
+              {authState ? (
+                <span
+                  className={`scout-auth-chip scout-auth-chip--${authState} scout-auth-shield`}
+                  data-auth-state={authState}
+                  aria-label={authHeadline || authShield}
+                >
+                  <span className="scout-auth-shield__icon" aria-hidden>
+                    🛡
+                  </span>
+                  {authShield}
+                </span>
+              ) : null}
+              {riskWarning ? (
+                <span
+                  className={`scout-risk-chip scout-risk-chip--${riskWarning.level || "elevated"}`}
+                  role="status"
+                >
+                  {riskWarning.label}
+                </span>
+              ) : null}
               {isSynthetic ? <p className="scout-card-origin scout-card-origin--demo">Synthetic fixture — not a live deal.</p> : null}
               {isLive ? (
                 <p className="scout-card-origin">{listing.isAlertSnapshot
@@ -282,6 +322,59 @@ function ScoutDealCard({
                   </p>
                 ))}
               </section>
+
+              <EbayMoneyBackGuaranteeBackSection moneyBackGuarantee={moneyBack} />
+
+              {authState ? (
+                <section
+                  className={`scout-back-section scout-auth-section scout-auth-section--${authState}`}
+                  aria-label="eBay Authenticity Guarantee"
+                  data-auth-state={authState}
+                >
+                  <h3>{authHeadline}</h3>
+                  {authState === "eligible" ? (
+                    <>
+                      <p className="scout-back-insight">
+                        eBay confirmed Authenticity Guarantee eligibility on this listing payload. Eligibility means eBay
+                        arranges authentication after purchase — this item has not been authenticated yet.
+                      </p>
+                      <p className="scout-back-muted">Open eBay listing to verify Authenticity Guarantee.</p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="scout-back-insight">{AUTHENTICITY_CHECK_EXPLANATION}</p>
+                      <p className="scout-back-muted">
+                        Open eBay listing to verify Authenticity Guarantee.{" "}
+                        {listing.isAlertSnapshot
+                          ? "Saved alert match — program details may have changed."
+                          : "Listing data did not confirm program eligibility."}
+                      </p>
+                    </>
+                  )}
+                  {authenticity?.risk?.headline ? (
+                    <p className="scout-back-warn">{authenticity.risk.headline}</p>
+                  ) : null}
+                  {authEvidence.length ? (
+                    <ul className="scout-back-list">
+                      {authEvidence.map((row) => (
+                        <li key={row.id}>
+                          {row.label}{" "}
+                          <span className="scout-back-muted">
+                            ({row.source === "ebay_qualified_programs" || row.source === "ebay_seller_fields"
+                              ? "eBay API"
+                              : "Scout estimate"}
+                            )
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <p className="scout-back-muted">
+                    Not inferred from brand, title, price or category alone. Separate from seller trust, pricing
+                    confidence and card rarity.
+                  </p>
+                </section>
+              ) : null}
 
               <section className="scout-back-section" aria-label="Product identity">
                 <h3>Product identity</h3>

@@ -433,6 +433,72 @@
   color: rgba(165, 243, 252, 0.88);
 }
 
+.scout-auth-chip {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: rgba(226, 232, 240, 0.92);
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.scout-auth-chip--eligible {
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #a7f3d0;
+  background: rgba(6, 78, 59, 0.45);
+}
+
+.scout-auth-shield {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.scout-auth-shield__icon {
+  font-size: 0.72rem;
+  line-height: 1;
+}
+
+.scout-risk-chip {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.58rem;
+  font-weight: 700;
+  line-height: 1.3;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  background: rgba(120, 53, 15, 0.5);
+  overflow-wrap: anywhere;
+}
+
+.scout-risk-chip--high_concern {
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.55);
+}
+
+.scout-auth-section h3 {
+  overflow-wrap: anywhere;
+}
+
+.scout-auth-section--eligible h3 {
+  color: #a7f3d0;
+}
+
+.scout-card-scene--compact .scout-auth-chip {
+  font-size: 0.56rem;
+  padding: 0.1rem 0.38rem;
+}
+
 .scout-card-origin--demo {
   color: rgba(196, 181, 253, 0.9);
 }

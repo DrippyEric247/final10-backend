@@ -62,6 +62,18 @@ import {
 import DealSearchModeSelector from '../components/deals/DealSearchModeSelector';
 import DealPhilosophyBanner from '../components/navigation/DealPhilosophyBanner';
 import { listingModeForSearchMode, readPersistedSearchMode, writePersistedSearchMode } from '../lib/dealSearchMode';
+import {
+  BUYER_PROTECTION_FILTER_MODES,
+  detectBuyerProtectionVertical,
+  filterListingsByBuyerProtectionMode,
+  isBuyerProtectionSensitiveVertical,
+  summarizeBuyerProtection,
+} from '@savvy/core/intelligence';
+import BuyerProtectionFilterBar from '../components/buyerProtection/BuyerProtectionFilterBar';
+import {
+  initialBuyerProtectionMode,
+  writeBuyerProtectionFilterMode,
+} from '../lib/buyerProtectionPrefs';
 import '../styles/QuickSnipesCommandCenter.css';
 
 /** Survives React Strict Mode remounts so `?q=` hydration does not double-consume boosts. */
@@ -197,6 +209,9 @@ const LocalDeals = () => {
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [mode, setMode] = useState(() => readPersistedSearchMode());
+  const [buyerProtectionMode, setBuyerProtectionMode] = useState(() =>
+    initialBuyerProtectionMode({ query: '', category: '' })
+  );
   const [showPass, setShowPass] = useState(false);
   const [seen, setSeen] = useState({});
   const [boostedUsed, setBoostedUsed] = useState(() => readBestMoveUsage().used);
@@ -409,12 +424,24 @@ const LocalDeals = () => {
   }, []);
 
   const listingMode = listingModeForSearchMode(mode);
+  const buyerProtectionActive = useMemo(() => {
+    const probe = detectBuyerProtectionVertical({
+      title: query,
+      primaryCategoryName: categoryId,
+    });
+    return isBuyerProtectionSensitiveVertical(probe);
+  }, [query, categoryId]);
+
   const listings = useEbayListings({
     enabled: Boolean(query || categoryId),
     query,
     categoryId,
     listingMode,
     limit: 30,
+    buyerProtectionMode:
+      buyerProtectionActive && buyerProtectionMode === BUYER_PROTECTION_FILTER_MODES.PROTECTED_PICKS
+        ? 'protected_picks'
+        : '',
   });
 
   const wasListingsLoadingRef = useRef(false);
@@ -468,11 +495,13 @@ const LocalDeals = () => {
         isBuyNow: item.isBuyNow,
       });
 
+      const buyerProtection = summarizeBuyerProtection(item);
       return {
         ...item,
         source: item.source || 'ebay',
         marketValue: item.marketValue ?? item.buyNowPrice ?? item.currentBidPrice ?? item.price ?? null,
         shippingCost: item.shippingCost ?? 0,
+        buyerProtection,
         dealScore: decision.dealScore,
         recommendationType: decision.recommendationType,
         recommendationReason: decision.recommendationReason,
@@ -487,6 +516,11 @@ const LocalDeals = () => {
       };
     });
   }, [sourceItems, serverRankById]);
+
+  const buyerProtectionFilterResult = useMemo(() => {
+    if (!buyerProtectionActive) return { items: null, emptyReason: null };
+    return filterListingsByBuyerProtectionMode(allItems, buyerProtectionMode);
+  }, [allItems, buyerProtectionActive, buyerProtectionMode]);
 
   const visibleItems = useMemo(() => {
     const sorted = [...allItems];
@@ -524,8 +558,22 @@ const LocalDeals = () => {
       price: 'buyNowPrice',
       secondsRemaining: 'secondsRemaining',
     });
-    return applyIntentPoolFallback(next, intentFiltered, 0).items;
-  }, [allItems, boostedActive, mode, showPass, smartIntent, subscriptionTier]);
+    let result = applyIntentPoolFallback(next, intentFiltered, 0).items;
+    if (buyerProtectionActive && buyerProtectionFilterResult.items) {
+      const allowed = new Set(buyerProtectionFilterResult.items.map((row) => listingKey(row)));
+      result = result.filter((row) => allowed.has(listingKey(row)));
+    }
+    return result;
+  }, [
+    allItems,
+    boostedActive,
+    mode,
+    showPass,
+    smartIntent,
+    subscriptionTier,
+    buyerProtectionActive,
+    buyerProtectionFilterResult.items,
+  ]);
 
   const quickSnipesRanked = useMemo(
     () => rankQuickSnipeListings(visibleItems, liveTick),
@@ -844,6 +892,19 @@ const LocalDeals = () => {
         </section>
 
         <section ref={lanesRef} className="space-y-4">
+          {hasSearchContext && buyerProtectionActive ? (
+            <BuyerProtectionFilterBar
+              mode={buyerProtectionMode}
+              recommendedMode={BUYER_PROTECTION_FILTER_MODES.PROTECTED_PICKS}
+              emptyReason={
+                visibleItems.length === 0 ? buyerProtectionFilterResult.emptyReason : null
+              }
+              onChange={(nextMode) => {
+                setBuyerProtectionMode(nextMode);
+                writeBuyerProtectionFilterMode(nextMode);
+              }}
+            />
+          ) : null}
           {hasSearchContext ? (
             <QuickSnipesSavvyResults
               loading={Boolean(listings.isLoading || (needsExternalFallback && externalFallbackQuery.isLoading))}

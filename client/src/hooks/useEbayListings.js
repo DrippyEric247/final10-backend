@@ -7,9 +7,10 @@ export function useEbayListings({
   categoryId = '',
   listingMode = 'mixed',
   limit = 24,
+  buyerProtectionMode = '',
 }) {
   return useQuery({
-    queryKey: ['ebayListings', query, categoryId, listingMode, limit],
+    queryKey: ['ebayListings', query, categoryId, listingMode, limit, buyerProtectionMode],
     enabled,
     queryFn: () =>
       ebayService.searchItems({
@@ -17,6 +18,7 @@ export function useEbayListings({
         categoryId: categoryId || undefined,
         listingMode,
         limit,
+        ...(buyerProtectionMode ? { buyerProtectionMode } : {}),
       }),
     retry: 1,
   });

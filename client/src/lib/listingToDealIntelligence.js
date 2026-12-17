@@ -1,3 +1,8 @@
+/**
+ * Listing-first DealIntelligence for Scout Cards V2.
+ * Optional market DB enrichment: after operator validation, merge
+ * `GET /api/savvy-market/entities/:id/deal-intelligence` (read-only, caps rarity when sold evidence is missing).
+ */
 import {
   createEmptyDealIntelligence,
   DATA_ORIGINS,
@@ -7,6 +12,9 @@ import {
   assessDealRarity,
 } from "@savvy/core/intelligence";
 import { resolveListingImageUrl } from "./bestMoveListingValidation";
+import { resolveScoutBuyerProtection } from "./authenticityGuaranteeCard";
+import { resolveMoneyBackGuarantee } from "./ebayMoneyBackGuarantee";
+import { summarizeBuyerProtection } from "@savvy/core/intelligence";
 import { buildSellerTrustEvidence, sellerTrustEvidenceSummary } from "./sellerTrustEvidence";
 import { evaluateTrustScore, trustScoreInputFromListing } from "./trustScoreEngine";
 
@@ -262,6 +270,18 @@ export function listingToDealIntelligence(rawItem, options = {}) {
     rarity,
     riskScore: enriched.safeToRecommend ? 35 : 55,
     scoutInsight,
+    authenticity: resolveScoutBuyerProtection(enriched, {
+      isSynthetic: Boolean(enriched.isSynthetic),
+      isAlertSnapshot: Boolean(enriched.isAlertSnapshot),
+      hasSourceListing: Boolean(sourceUrl),
+    }),
+    buyerProtection: summarizeBuyerProtection(enriched, {
+      isSynthetic: Boolean(enriched.isSynthetic),
+    }),
+    moneyBackGuarantee: resolveMoneyBackGuarantee(
+      { ...enriched, itemWebUrl: sourceUrl },
+      { isSynthetic: Boolean(enriched.isSynthetic) }
+    ),
     recommendedVerification: [
       ...(verifiedSold ? [] : ["Compare recent sold listings on eBay before relying on savings."]),
       ...(totalCost.complete ? [] : ["Confirm shipping and import fees on the listing page."]),
@@ -289,6 +309,7 @@ export function alertAuctionToListing(auction) {
     marketConfidence: auction.marketConfidence,
     condition: auction.condition,
     seller: auction.seller,
+    primaryCategoryName: auction.primaryCategoryName ?? auction.category,
     isAlertSnapshot: true,
     isAuction: true,
   });

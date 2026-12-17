@@ -84,7 +84,7 @@ export const WATCH_CARD_INTELLIGENCE = {
   sellerEvidence: {
     trustLevel: "moderate",
     warnings: ["Shipping/fees not disclosed on fixture."],
-    positives: ["Authenticity program eligible (fixture)."],
+    positives: [],
   },
   evidenceConfidence: "medium",
   rarity: {

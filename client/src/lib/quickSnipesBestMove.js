@@ -30,6 +30,7 @@ import {
   computePopularityScore,
   applyDiversityRanking,
 } from './popularityScoreEngine';
+import { assessCounterfeitRisk } from '@savvy/core/intelligence';
 
 const LOG_PREFIX = '[QuickSnipesBestMove]';
 
@@ -215,10 +216,19 @@ export function rankQuickSnipeListings(items, liveTick = 0) {
       activity +
       personalizedBoost;
 
+    const buyerRisk = assessCounterfeitRisk(item, { isSynthetic: Boolean(item.isSynthetic) });
     const risky =
       !item.safeToRecommend ||
       item.trustLevel === 'unverified' ||
-      (trust < 32 && feedbackCount(item) < 5);
+      (trust < 32 && feedbackCount(item) < 5) ||
+      buyerRisk.blockBestMove;
+
+    let adjustedComposite = compositeRank;
+    if (buyerRisk.blockBestMove) adjustedComposite *= 0.2;
+    else if (buyerRisk.level === 'elevated') adjustedComposite *= 0.62;
+    else if (item.authenticationStatus === 'CONFIRMED_ELIGIBLE' || item.authenticityGuaranteeStatus === 'eligible') {
+      adjustedComposite += 35;
+    }
 
     const confidenceScore = Math.round(
       Math.min(
@@ -235,8 +245,9 @@ export function rankQuickSnipeListings(items, liveTick = 0) {
       item,
       ...s,
       risky,
+      buyerRisk,
       wowScore,
-      compositeRank,
+      compositeRank: adjustedComposite,
       savings,
       savingsPct,
       extraordinary: false,

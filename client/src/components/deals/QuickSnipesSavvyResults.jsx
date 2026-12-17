@@ -15,6 +15,7 @@ import DealShareButton from './DealShareButton';
 import { buildSellerTrustEvidence } from '../../lib/sellerTrustEvidence';
 import ScoutDealDiscoveryResults from '../scoutCards/ScoutDealDiscoveryResults';
 import '../scoutCards/scoutCards.css';
+import { EbayMoneyBackGuaranteeChip } from '../ebay/EbayMoneyBackGuarantee';
 
 const TRENDING_SNEAKERS = [
   { label: 'Jordan 1', query: 'air jordan 1' },
@@ -273,6 +274,9 @@ function OpportunityCard({
         <h4 className={`mt-1 text-white font-bold leading-snug line-clamp-2 ${isHero ? 'text-base sm:text-lg' : 'text-sm sm:text-base'}`}>
           {item.title}
         </h4>
+        <div className="mt-1.5">
+          <EbayMoneyBackGuaranteeChip item={item} compact />
+        </div>
         <div className="mt-3 text-xs text-slate-300 space-y-1.5">
           {market > 0 ? (
             <div>
@@ -384,6 +388,9 @@ function BestMoveFallbackCard({
         </div>
         <div className="p-5 sm:p-6 flex flex-col bg-gradient-to-b from-slate-900/50 to-slate-950">
           <h4 className="text-white font-bold text-lg leading-snug line-clamp-3">{item.title}</h4>
+          <div className="mt-1.5">
+            <EbayMoneyBackGuaranteeChip item={item} />
+          </div>
           <div className="mt-3 text-sm text-slate-300 space-y-1.5">
             <div><span className="text-slate-400">Price:</span> <span className="font-bold text-white">{toMoney(price)}</span></div>
             <div className="text-emerald-300 font-black">
