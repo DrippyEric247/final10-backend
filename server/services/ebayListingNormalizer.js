@@ -1,4 +1,9 @@
 const { recommendDeal } = require('./dealRecommendationService');
+const {
+  resolveAuthenticityGuarantee,
+  publicAuthenticityFields,
+} = require('./ebayAuthenticityGuarantee');
+const { publicBrowseAuthEvidence } = require('./ebayBrowseAuthEvidence');
 
 const ENDING_SOON_SECONDS = 60 * 60 * 2;
 
@@ -13,7 +18,7 @@ function normalizeBuyingOptions(item) {
   return raw.map((x) => String(x || '').toUpperCase()).filter(Boolean);
 }
 
-function normalizeEbayItemSummary(item) {
+function normalizeEbayItemSummary(item, options = {}) {
   const buyingOptions = normalizeBuyingOptions(item);
   const isAuction = buyingOptions.includes('AUCTION');
   const isBuyNow = buyingOptions.includes('FIXED_PRICE');
@@ -91,8 +96,22 @@ function normalizeEbayItemSummary(item) {
       : [],
   };
 
+  const authenticity = resolveAuthenticityGuarantee(item, options);
   const rec = recommendDeal(normalized);
-  return { ...normalized, ...rec };
+  const withAuth = {
+    ...normalized,
+    ...rec,
+    qualifiedPrograms: authenticity.qualifiedPrograms,
+    authenticityGuaranteeStatus: authenticity.authenticityGuaranteeStatus,
+    authenticationStatus:
+      authenticity.authenticityGuaranteeStatus === 'eligible'
+        ? 'CONFIRMED_ELIGIBLE'
+        : authenticity.authenticityGuaranteeStatus === 'ineligible'
+          ? 'NOT_ELIGIBLE'
+          : 'NOT_CONFIRMED',
+    ...publicBrowseAuthEvidence(item),
+  };
+  return withAuth;
 }
 
 function toLegacyAuctionShape(item) {
@@ -132,6 +151,8 @@ function toLegacyAuctionShape(item) {
     savings: item.savings ?? null,
     savingsPct: item.savingsPct ?? null,
     dealBadges: Array.isArray(item.dealBadges) ? item.dealBadges : [],
+    primaryCategoryName: item.primaryCategoryName ?? null,
+    ...publicAuthenticityFields(item),
   };
 }
 

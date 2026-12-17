@@ -19,6 +19,10 @@ const { refreshScanDeck, issueBidFlowTokens } = require('../services/progression
 const { logEbayProviderError } = require('../services/structuredLog');
 const { auditEbaySearch, auditEbayFinal10 } = require('../services/auditLogger');
 const { isEbayVerboseLogEnabled } = require('../lib/backgroundJobFlags');
+const {
+  applyItemDetailAuthenticity,
+  stampUnknownAuthenticityList,
+} = require('../services/ebayAuthenticityGuarantee');
 const { safeBuildEbaySellerTrendsPayload } = require('../services/ebaySellerTrendsService');
 const { ebayBrowseGet } = require('../services/ebayBrowseClient');
 const { getEbayAuthStatus, getEbayAppToken } = require('../services/ebayAuthService');
@@ -255,6 +259,22 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       console.warn('marketValue enrichment failed', e.message || e);
     }
 
+    let authenticationEnrich = null;
+    const buyerProtectionMode = String(req.query.buyerProtectionMode || '').toLowerCase();
+    if (
+      buyerProtectionMode === 'protected_picks' &&
+      !data.mock &&
+      !data._scanMeta?.mock &&
+      items.length
+    ) {
+      try {
+        const { enrichAuthenticationFromItemDetail } = require('../services/ebayAuthenticationEnrich');
+        authenticationEnrich = await enrichAuthenticationFromItemDetail(items);
+      } catch (e) {
+        console.warn('authentication enrich failed', e.message || e);
+      }
+    }
+
     const final10Raw = pickFinal10Items(items);
     const slimItems = slimListingList(items);
     const final10 = slimListingList(final10Raw);
@@ -287,7 +307,8 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
         limit,
         offset,
         hasNextPage
-      }
+      },
+      ...(authenticationEnrich ? { authenticationEnrich } : {}),
     };
     if (cacheRowKey) {
       ebaySearchMemoryCache.remember(cacheRowKey, {
@@ -335,9 +356,9 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
           err.message ||
           'Showing saved marketplace results from your last successful search.',
         code: err.code || 'EBAY_STALE_CACHE',
-        items: stale.items,
-        normalizedItems: stale.normalizedItems || stale.items,
-        final10: Array.isArray(stale.final10) ? stale.final10 : [],
+        items: stampUnknownAuthenticityList(stale.items),
+        normalizedItems: stampUnknownAuthenticityList(stale.normalizedItems || stale.items),
+        final10: stampUnknownAuthenticityList(Array.isArray(stale.final10) ? stale.final10 : []),
         listingMode: stale.listingMode || 'mixed',
         pagination: stale.pagination || null,
       });
@@ -510,8 +531,8 @@ router.get('/final10', marketplaceScanRouteGate, validateRequest(ebaySchemas.eba
           err.message ||
           'Showing saved sniper picks from your last successful search.',
         code: err.code || 'EBAY_STALE_CACHE',
-        items: stale.items,
-        normalizedItems: stale.normalizedItems || stale.items,
+        items: stampUnknownAuthenticityList(stale.items),
+        normalizedItems: stampUnknownAuthenticityList(stale.normalizedItems || stale.items),
         query: stale.query || '',
       });
     }
@@ -565,6 +586,7 @@ router.get('/item/:id', async (req, res) => {
         trendingScore: Math.floor(Math.random() * 30) + 70, // Random 70-100%
         bids: [] // Real eBay API doesn't provide bid history in item details
       };
+      applyItemDetailAuthenticity(item, it);
 
       try {
         const stats = await getMarketValue({
