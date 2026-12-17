@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { analyzeQuickFlip } from '../../lib/scoutIntelligence/resellIntelligence';
-import { computeCouponAcquisition } from '../../lib/scoutIntelligence/couponAcquisition';
 import { CHANNELS } from '../../lib/scoutIntelligence/marketplaceProceeds';
 
 function money(value) {
@@ -20,15 +19,11 @@ export default function ScoutResellCalculator({ listing = null, initialMarketVal
   const [feesExtra, setFeesExtra] = useState(0);
 
   const result = useMemo(() => {
-    computeCouponAcquisition({
-      listPrice: purchasePrice,
-      shipping: shippingIn,
-      coupon: listing?.coupon || null,
-    });
     const synthetic = {
       title: listing?.title || '',
       buyNowPrice: purchasePrice,
       shippingCost: shippingIn,
+      coupon: listing?.coupon || null,
       marketValue: resalePrice,
       marketConfidence: resalePrice > 0 ? 'medium' : 'low',
       marketStats: { count: 4 },

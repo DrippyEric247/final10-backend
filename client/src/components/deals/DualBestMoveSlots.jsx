@@ -139,6 +139,7 @@ function RecommendationSlot({ title, selection, emptyMessage, liveTick, format, 
                 <span className="text-slate-400">Bidder competition: </span>
                 {bids == null ? 'Bidder count unavailable' : `${bids} bid${bids === 1 ? '' : 's'}`}
               </p>
+              {cost?.coupon ? <ScoutCouponBreakdown breakdown={cost.coupon} compact /> : null}
             </>
           ) : (
             <>
