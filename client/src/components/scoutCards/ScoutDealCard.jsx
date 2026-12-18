@@ -176,7 +176,8 @@ function ScoutDealCard({
           <img key={coinSpin} className={coinSpin > 0 ? "is-spin" : ""} src={coinImage} alt="" draggable="false" />
         </button>
 
-        <div className={`scout-card ${flipped ? "is-flipped" : ""}`}>
+        <div className="scout-card-stage">
+          <div className={`scout-card ${flipped ? "is-flipped" : ""}`}>
           <div className="scout-card-face scout-card-face--front" aria-hidden={flipped} inert={flipped ? "" : undefined}>
             <span className="scout-card-frame" aria-hidden />
             <span className="scout-card-holo" aria-hidden />
@@ -264,7 +265,7 @@ function ScoutDealCard({
             <button type="button" ref={backButton} className="scout-card-flip-back" onClick={toggle}>
               Show card front
             </button>
-            <div className="scout-card-back-scroll" onWheel={stop}>
+            <div className="scout-card-back-scroll" onWheel={stop} onTouchMove={stop}>
               <div className="scout-back-header">
                 <span className="scout-rarity-pill">{colors.label}</span>
                 <span className="scout-back-conf">
@@ -499,6 +500,7 @@ function ScoutDealCard({
               </button>
             </div>
           </div>
+        </div>
         </div>
       </div>
     </div>

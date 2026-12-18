@@ -63,6 +63,17 @@ function shippingText(listing) {
   return cost ? `Shipping ${cost}` : null;
 }
 
+function listingTitleText(intelligence) {
+  const listing = intelligence?.listing || {};
+  return (
+    clean(listing.title)
+    || clean(listing.name)
+    || clean(listing.listingTitle)
+    || clean(intelligence?.title)
+    || null
+  );
+}
+
 export function dealCardFrontFacts(intelligence) {
   const listing = intelligence?.listing || {};
   const identity = intelligence?.productIdentity || {};
@@ -85,7 +96,7 @@ export function dealCardFrontFacts(intelligence) {
 
   const description = clean(listing.shortDescription);
   return {
-    title: shown(listing.title),
+    title: shown(listingTitleText(intelligence)),
     price: shown(money(listing.price, listing.currency)),
     brand: shown(clean(identity.brand) || lookup(aspects, ["brand"])),
     model: shown(clean(identity.model) || lookup(aspects, ["model"])),

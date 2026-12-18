@@ -120,9 +120,16 @@
 
 .scout-card-tilt {
   position: relative;
-  transform-style: preserve-3d;
   transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
   transition: transform 0.25s ease-out;
+}
+
+/* Tilt lives outside the flip stage so mobile Safari keeps distinct front/back faces. */
+.scout-card-stage {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
 }
 
 .scout-card {
@@ -130,12 +137,14 @@
   aspect-ratio: 5 / 7.6;
   border-radius: 18px;
   transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
   transition: transform 0.62s cubic-bezier(0.3, 0.1, 0.2, 1);
   cursor: pointer;
   outline: none;
   box-shadow:
     0 16px 32px rgba(0, 0, 0, 0.5),
     0 0 20px var(--rarity-glow);
+  transform: translateZ(0);
 }
 
 .scout-card:has(.scout-card-flip-front:focus-visible, .scout-card-flip-back:focus-visible) {
@@ -180,7 +189,7 @@
 }
 
 .scout-card.is-flipped {
-  transform: rotateY(180deg);
+  transform: rotateY(180deg) translateZ(0);
 }
 
 /* Never animate opacity/filter on .scout-card: grouping properties flatten preserve-3d and break the flip. */
@@ -203,6 +212,8 @@
   overflow: hidden;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
   background: linear-gradient(
     145deg,
     var(--edge-hi) 0%,
@@ -217,8 +228,14 @@
   background: conic-gradient(from 210deg, #f0abfc, #7c3aed, #22d3ee, #db2777, #a855f7, #f0abfc);
 }
 
+.scout-card-face--front {
+  transform: rotateY(0deg) translateZ(1px);
+  z-index: 2;
+}
+
 .scout-card-face--back {
-  transform: rotateY(180deg);
+  transform: rotateY(180deg) translateZ(1px);
+  z-index: 1;
 }
 
 .scout-card-frame {
@@ -617,7 +634,7 @@
   z-index: 12;
   width: 48px;
   height: 48px;
-  transform: translateZ(40px);
+  transform: translateZ(0);
   pointer-events: auto;
   border: 0;
   padding: 0;
@@ -645,8 +662,8 @@
 }
 
 @keyframes scout-coin-float {
-  0%, 100% { transform: translateZ(40px) translateY(0) rotateY(-16deg); }
-  50% { transform: translateZ(40px) translateY(-6px) rotateY(16deg); }
+  0%, 100% { transform: translateY(0) rotateY(-16deg); }
+  50% { transform: translateY(-6px) rotateY(16deg); }
 }
 
 .scout-card-tilt:hover .scout-coin img {

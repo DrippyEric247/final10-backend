@@ -26,6 +26,14 @@ describe("deal card front facts", () => {
     expect(facts.shipping).toBe("Not specified");
   });
 
+  test("falls back to listingTitle when title is absent", () => {
+    const facts = dealCardFrontFacts({
+      listing: { listingTitle: "Sony PS5 Digital", price: 399 },
+      productIdentity: {},
+    });
+    expect(facts.title).toBe("Sony PS5 Digital");
+  });
+
   test("prioritizes shoe size for sneakers and does not invent a model from the title", () => {
     const facts = dealCardFrontFacts({
       listing: {

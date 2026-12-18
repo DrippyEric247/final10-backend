@@ -10,6 +10,7 @@ import {
   isSoundMuted,
 } from "../../lib/pointsEngine";
 import { playSavvyWalletSound, playUiClick } from "../../lib/savvyWalletSound";
+import { formatSavvyMultiplierLabel } from "../../lib/savvyMultiplierBarView";
 import { openCamoLocker } from "../../lib/camoLockerBus";
 import { openContractsHub } from "../../lib/contractsBus";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -399,7 +400,7 @@ export default function SavvyWalletBubble() {
   const [legendGlow, setLegendGlow] = useState(false);
   const [ephemeralRecent, setEphemeralRecent] = useState([]);
 
-  const multLabel = `${multiplier.toFixed(1)}x`;
+  const multLabel = formatSavvyMultiplierLabel(multiplier);
   const { band, pct } = useMemo(() => tierProgress(canonicalSavvy), [canonicalSavvy]);
 
   const refreshWallet = useCallback(() => setWallet(getWalletSnapshot()), []);

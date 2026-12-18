@@ -38,6 +38,7 @@ describe("ScoutDealCard", () => {
     render(<ScoutDealCard intelligence={liveIntel()} liveListing />);
     expect(screen.getByLabelText(/eBay marketplace/i)).toBeTruthy();
     expect(screen.getByText(/Live eBay listing/i)).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Nike Dunk Low" })).toBeTruthy();
   });
 
   test("live card without sold evidence says Not verified / Insufficient evidence", () => {
@@ -66,6 +67,7 @@ describe("ScoutDealCard", () => {
     expect(screen.queryByRole("link", { name: "View Deal" })).toBeNull();
     card.focus();
     fireEvent.click(card);
+    expect(screen.getByRole("heading", { name: "Pricing" })).toBeTruthy();
     const back = screen.getByRole("button", { name: /Show card front/i });
     expect(document.activeElement).toBe(back);
     expect(screen.getByRole("link", { name: "View Deal" }).href).toBe("https://www.ebay.com/itm/123");
