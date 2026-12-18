@@ -145,7 +145,7 @@ describe('best move selection', () => {
     expect(result.item.itemId).toBe('bin');
     expect(result.kind).toBe('best_move');
     expect(result.reason).toMatch(/Buy It Now/);
-    expect(result.reason).toMatch(/Authenticity Guarantee is eligible/);
+    expect(result.reason).toMatch(/Authenticity Guarantee is confirmed eligible/);
   });
 
   test('a strong auction beats weaker Buy It Now candidates', () => {
