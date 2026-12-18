@@ -22,6 +22,7 @@ import {
 } from '../../config/homeLandingContent';
 import { saveDonationFeedback } from '../../lib/donationFeedbackStorage';
 import DonationSuccessModal from './DonationSuccessModal';
+import HomeHeroPackShowcase from './HomeHeroPackShowcase';
 import MessageTheFounderSection from './MessageTheFounderSection';
 import SavvyUniverseRoadmap from './SavvyUniverseRoadmap';
 import '../../styles/HomeLanding.css';
@@ -85,31 +86,34 @@ export default function HomeLandingSections({ user }) {
   return (
     <div className="home-landing">
       {/* Hero */}
-      <section className="home-hero" aria-labelledby="home-hero-title">
-        <div className="home-hero__kicker">FINAL10 · BETA</div>
-        {user?.firstName ? (
-          <p className="home-hero__welcome-back">Welcome back, {user.firstName}.</p>
-        ) : null}
-        <h1 id="home-hero-title" className="home-hero__title">{HOME_HERO.title}</h1>
-        <p className="home-hero__subtitle">{HOME_HERO.subtitle}</p>
-        <Final10Slogan variant="hero" className="home-hero__slogan" />
-        <div className="home-hero__badges">
-          <span className="home-badge home-badge--live">eBay · Live Beta</span>
-          <span className="home-badge">Beta is free</span>
+      <section className="home-hero home-hero--showcase" aria-labelledby="home-hero-title">
+        <div className="home-hero__content">
+          <div className="home-hero__kicker">FINAL10 · BETA</div>
+          {user?.firstName ? (
+            <p className="home-hero__welcome-back">Welcome back, {user.firstName}.</p>
+          ) : null}
+          <h1 id="home-hero-title" className="home-hero__title">{HOME_HERO.title}</h1>
+          <p className="home-hero__subtitle">{HOME_HERO.subtitle}</p>
+          <Final10Slogan variant="hero" className="home-hero__slogan" />
+          <div className="home-hero__badges">
+            <span className="home-badge home-badge--live">eBay · Live Beta</span>
+            <span className="home-badge">Beta is free</span>
+          </div>
+          <div className="home-hero__actions">
+            {!user ? (
+              <>
+                <Link to="/register" className="home-cta home-cta--primary">Get Started Free</Link>
+                <Link to="/login" className="home-cta home-cta--ghost">Log In</Link>
+              </>
+            ) : (
+              <>
+                <Link to="/alerts" className="home-cta home-cta--primary">Let Savvy Hunt</Link>
+                <Link to="/local-deals" className="home-cta home-cta--ghost">Hunt Live Deals</Link>
+              </>
+            )}
+          </div>
         </div>
-        <div className="home-hero__actions">
-          {!user ? (
-            <>
-              <Link to="/register" className="home-cta home-cta--primary">Get Started Free</Link>
-              <Link to="/login" className="home-cta home-cta--ghost">Log In</Link>
-            </>
-          ) : (
-            <>
-              <Link to="/alerts" className="home-cta home-cta--primary">Let Savvy Hunt</Link>
-              <Link to="/local-deals" className="home-cta home-cta--ghost">Hunt Live Deals</Link>
-            </>
-          )}
-        </div>
+        <HomeHeroPackShowcase />
       </section>
 
       {/* Mission + Vision */}
