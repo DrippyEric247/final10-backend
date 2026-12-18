@@ -49,9 +49,17 @@ function getSpeechRecognitionCtor(): unknown {
 
 type Props = {
   onAlertsMayHaveChanged?: () => void;
+  section?: "all" | "create" | "list";
+  hideHeader?: boolean;
+  onMonitoringChange?: (project: ProjectRow, active: boolean) => Promise<void>;
 };
 
-export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
+export default function ProjectAlertsPanel({
+  onAlertsMayHaveChanged,
+  section = "all",
+  hideHeader = false,
+  onMonitoringChange,
+}: Props) {
   const navigate = useNavigate();
   const [, bump] = useReducer((n) => n + 1, 0);
   const caps = getProjectAlertCapabilities();
@@ -75,6 +83,8 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
   const [draftCategory, setDraftCategory] = useState("general");
   const [draftBudget, setDraftBudget] = useState("");
   const [draftTrust, setDraftTrust] = useState("72");
+  const [projectPref, setProjectPref] = useState<"balanced" | "trust" | "all">("balanced");
+  const [savedNote, setSavedNote] = useState("");
   const [aiAssist, setAiAssist] = useState("");
   const [voiceListening, setVoiceListening] = useState(false);
 
@@ -136,6 +146,7 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
       setDraftName("");
       setDraftBudget("");
       setAiAssist("");
+      setSavedNote("Project saved. Review the parts in My Project Alerts, then start monitoring when the list looks right.");
       await load();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Create failed");
@@ -169,14 +180,15 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
       await createProjectAlert({
         name: d.name,
         category: d.category,
-        budget: d.budget,
-        trustRequirement: d.trustRequirement,
+        budget: draftBudget.trim() ? Number(draftBudget) : d.budget,
+        trustRequirement: projectPref === "trust" ? 85 : projectPref === "all" ? 60 : 72,
         items: d.items,
         aiSummary: caps.aiPartsList ? d.aiSummary : "",
       });
       setAiAssist("");
       setDraftName("");
       setDraftBudget("");
+      setSavedNote("Project saved. Review the parts in My Project Alerts, then start monitoring when the list looks right.");
       await load();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Create failed");
@@ -275,13 +287,18 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
     }
   };
 
-  if (!caps.enabled) {
+  const showCreate = section !== "list";
+  const showList = section !== "create";
+
+  if (!caps.enabled && section !== "list") {
     return (
       <section className="mb-10 rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-purple-900/20 p-6">
         <div className="flex items-start gap-3">
           <Layers className="h-8 w-8 shrink-0 text-amber-300" aria-hidden />
           <div>
-            <h2 className="text-xl font-extrabold text-amber-100">Project Alerts</h2>
+            <h2 className="text-xl font-extrabold text-amber-100">
+              {section === "create" ? "What project are you working on?" : "Project Alerts"}
+            </h2>
             <p className="mt-2 text-sm text-gray-300 leading-relaxed">
               Savvy can help you complete a whole build — gaming PC, project car, studio, or maintenance kit — not just
               one-off listings. <strong className="text-white">Core and up</strong> unlock multi-item projects;{" "}
@@ -300,8 +317,11 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
     );
   }
 
+  if (!caps.enabled) return null;
+
   return (
     <section className="mb-10 rounded-2xl border border-cyan-500/35 bg-gray-900/50 p-6">
+      {hideHeader ? null : (
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Layers className="h-7 w-7 text-cyan-300" aria-hidden />
@@ -328,12 +348,13 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
             : "unlimited items / project"}
         </div>
       </div>
+      )}
 
-      {caps.enabled && (
+      {showCreate && caps.enabled && (
         <div className="mb-6 rounded-xl border border-purple-500/30 bg-purple-950/30 p-4">
           <div className="mb-2 flex items-center gap-2 text-purple-200">
             <Wand2 className="h-4 w-4" aria-hidden />
-            <span className="text-sm font-bold">Savvy project assistant</span>
+            <span className="text-sm font-bold">{section === "create" ? "What project are you working on?" : "Savvy project assistant"}</span>
             {caps.aiPartsList ? <Sparkles className="h-4 w-4 text-amber-300" aria-hidden /> : null}
           </div>
           <p className="mb-2 text-xs text-gray-400">
@@ -343,7 +364,7 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
           <textarea
             className="mb-2 w-full rounded-lg border border-gray-600 bg-gray-950 px-3 py-2 text-sm text-white placeholder-gray-500"
             rows={3}
-            placeholder="Describe your project…"
+            placeholder="Building a gaming PC, or restoring a BMW"
             value={aiAssist}
             onChange={(e) => setAiAssist(e.target.value)}
           />
@@ -355,13 +376,43 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
             >
               Apply to create form
             </button>
+            <label className="text-xs text-gray-300">
+              Overall budget, optional
+              <input
+                className="mt-1 w-full rounded-lg border border-gray-600 bg-gray-950 px-3 py-2 text-sm text-white"
+                inputMode="decimal"
+                value={draftBudget}
+                onChange={(e) => setDraftBudget(e.target.value)}
+                placeholder="900"
+              />
+            </label>
+            <div className="flex w-full flex-wrap gap-2 text-xs">
+              {([
+                ["balanced", "Balanced"],
+                ["trust", "Trust"],
+                ["all", "All Listings"],
+              ] as const).map(([id, label]) => (
+                <label key={id} className="rounded-full border border-purple-400/40 px-3 py-1">
+                  <input
+                    type="radio"
+                    name="project-search-preference"
+                    checked={projectPref === id}
+                    onChange={() => {
+                      setProjectPref(id);
+                      setDraftTrust(id === "trust" ? "85" : id === "all" ? "60" : "72");
+                    }}
+                  />{" "}
+                  {label}
+                </label>
+              ))}
+            </div>
             <button
               type="button"
               className="rounded-lg bg-amber-500/90 px-3 py-1.5 text-xs font-bold text-gray-900 hover:bg-amber-400"
               onClick={() => void createFromAiDraft()}
               disabled={Boolean(busyId)}
             >
-              Create project from brief
+              {section === "create" ? "Set project alert" : "Create project from brief"}
             </button>
             {caps.voiceProjectCreation ? (
               <button
@@ -376,7 +427,10 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
         </div>
       )}
 
-      <div className="mb-6 rounded-xl border border-gray-700 bg-gray-950/60 p-4">
+      {showCreate ? (
+      <details className="mb-6">
+        <summary className="cursor-pointer text-sm font-bold text-gray-200">Review budget and add components</summary>
+      <div className="mt-3 rounded-xl border border-gray-700 bg-gray-950/60 p-4">
         <h3 className="mb-3 text-sm font-bold text-gray-200">Create project</h3>
         <div className="grid gap-3 md:grid-cols-2">
           <div>
@@ -428,16 +482,19 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
           <p className="mt-2 text-xs text-amber-300">Active project limit reached — complete or delete a project.</p>
         ) : null}
       </div>
+      </details>
+      ) : null}
 
       {error ? <div className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</div> : null}
+      {savedNote ? <p className="mb-4 text-sm text-amber-100">{savedNote}</p> : null}
 
-      {loading ? <div className="text-gray-400">Loading projects…</div> : null}
+      {showList && loading ? <div className="text-gray-400">Loading projects…</div> : null}
 
-      {!loading && projects.length === 0 ? (
+      {showList && !loading && projects.length === 0 ? (
         <p className="text-sm text-gray-400">No projects yet — create one above or use the Savvy assistant.</p>
       ) : null}
 
-      <div className="space-y-4">
+      {showList ? <div className="space-y-4">
         {projects.map((p) => (
           <div key={p._id} className="rounded-xl border border-gray-700 bg-gray-900/70 p-4">
             <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
@@ -446,9 +503,10 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
                 <div className="text-xs text-gray-400">
                   {p.category || "general"}
                   {p.budget != null ? ` · Budget $${p.budget}` : ""}
-                  {p.trustRequirement != null ? ` · Trust ≥ ${p.trustRequirement}` : ""}
                   {" · "}
-                  <span className="text-cyan-300">Status: {p.status}</span>
+                  <span className="text-cyan-300">
+                    Monitoring: {p.status === "completed" ? "Paused" : p.status === "watching" ? "Watching" : p.status}
+                  </span>
                 </div>
                 {p.status === "ready" && caps.allPartsReadyNotify ? (
                   <div className="mt-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-100">
@@ -482,6 +540,28 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
                   <option value="ready">Ready</option>
                   <option value="completed">Completed</option>
                 </select>
+                <button
+                  type="button"
+                  className="rounded-lg border border-amber-400/40 px-2 py-1 text-xs font-bold text-amber-100"
+                  disabled={busyId === p._id}
+                  onClick={() =>
+                    void (async () => {
+                      setBusyId(p._id);
+                      try {
+                        const resume = p.status === "completed";
+                        if (onMonitoringChange) await onMonitoringChange(p, resume);
+                        else await updateProjectAlert(p._id, { status: resume ? "watching" : "completed" });
+                        await load();
+                      } catch (err: unknown) {
+                        setError(err instanceof Error ? err.message : "Could not update monitoring");
+                      } finally {
+                        setBusyId(null);
+                      }
+                    })()
+                  }
+                >
+                  {p.status === "completed" ? "Resume" : "Pause"}
+                </button>
                 <button
                   type="button"
                   className="rounded-lg border border-red-500/50 px-2 py-1 text-xs text-red-300 hover:bg-red-500/10"
@@ -626,7 +706,7 @@ export default function ProjectAlertsPanel({ onAlertsMayHaveChanged }: Props) {
             </div>
           </div>
         ))}
-      </div>
+      </div> : null}
     </section>
   );
 }

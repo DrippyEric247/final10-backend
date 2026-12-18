@@ -13,6 +13,7 @@ export async function createSavvyAlert(payload) {
   const alertPayload = {
     name: String(payload?.name || "").trim(),
     keywords: Array.isArray(payload?.keywords) ? payload.keywords : [],
+    minPrice: payload?.minPrice,
     maxPrice: payload?.maxPrice,
     minConfidence: payload?.minConfidence ?? 70,
     sources: Array.isArray(payload?.sources) && payload.sources.length ? payload.sources : ["ebay"],

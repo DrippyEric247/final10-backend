@@ -46,6 +46,7 @@ async function createAlertAuthoritative(userId, user, entitlementDoc, payload) {
     user: userId,
     name: payload.name,
     keywords: normalizedKeywords,
+    minPrice: payload.minPrice,
     maxPrice: payload.maxPrice,
     minConfidence: payload.minConfidence ?? 70,
     sources: payload.sources || ['ebay'],
