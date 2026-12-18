@@ -83,6 +83,7 @@ describe('search relevance parity', () => {
       item('Lalaloopsy Clothing Outfits Party Dress'),
       item('DIY Iron On Denim Fabric Patches Jeans Repair Kit'),
       item('JNCO Jeans Vintage Print Ad Poster'),
+      item('Cashmere Comb Sweater Shaver Lint Remover'),
       item('Ariat Work Pants'),
     ], 'clothing').items.map((row) => row.title)).toEqual([
       'Hanes Men Crew neck T-Shirt',
