@@ -5,6 +5,7 @@ import {
   HUNT_CONDITIONS,
   buildHuntSearch,
   optionsForField,
+  suggestionsForField,
 } from '../../lib/huntCatalog';
 import ebayService from '../../services/ebayService';
 import DealSearchModeSelector from './DealSearchModeSelector';
@@ -25,16 +26,13 @@ export default function CustomizeYourHunt({
 }) {
   const category = HUNT_CATEGORIES.find((row) => row.id === openCategoryId) || null;
   const [liveAspects, setLiveAspects] = useState({});
-  const [aspectSource, setAspectSource] = useState('');
 
   useEffect(() => {
     if (!category?.ebayCategoryId) {
       setLiveAspects({});
-      setAspectSource('');
       return undefined;
     }
     let cancelled = false;
-    setAspectSource('loading');
     ebayService.getCategoryAspects(category.ebayCategoryId)
       .then((payload) => {
         if (cancelled) return;
@@ -48,13 +46,9 @@ export default function CustomizeYourHunt({
           if (match?.values?.length) byField[field.id] = match.values;
         }
         setLiveAspects(byField);
-        setAspectSource(payload?.source === 'ebay_taxonomy' ? 'ebay' : 'unavailable');
       })
       .catch(() => {
-        if (!cancelled) {
-          setLiveAspects({});
-          setAspectSource('unavailable');
-        }
+        if (!cancelled) setLiveAspects({});
       });
     return () => {
       cancelled = true;
@@ -110,13 +104,36 @@ export default function CustomizeYourHunt({
           <div className="cyh__panel-head">
             <h4>{category.title.replace('Live Preview ', '')}</h4>
             <p>
-              {aspectSource === 'ebay'
-                ? 'Some choices match eBay category aspects and are sent as marketplace filters. Other choices are search keywords only.'
-                : 'Suggested choices are search keywords. eBay category aspects were not available for this category, so no attribute filter is applied.'}
+              Type any brand or model. Suggestions are optional, and a custom name is always accepted. An eBay aspect filter is sent only when the text exactly matches a marketplace value.
             </p>
           </div>
           <div className="cyh__grid">
             {category.fields.map((field) => {
+              if (field.type === 'suggest') {
+                const suggestions = suggestionsForField(field, selections, liveAspects[field.id]);
+                const listId = `cyh-${category.id}-${field.id}`;
+                return (
+                  <label key={field.id} className="cyh__field">
+                    <span>
+                      {field.label}
+                      {field.aspectName && liveAspects[field.id]?.length ? ' · suggestions include eBay' : ''}
+                    </span>
+                    <input
+                      type="text"
+                      list={listId}
+                      value={selections[field.id] || ''}
+                      placeholder={field.role === 'brand' ? 'Any brand' : field.role === 'model' ? 'Any model' : 'Optional'}
+                      maxLength={60}
+                      onChange={(event) => setField(field.id, event.target.value)}
+                    />
+                    <datalist id={listId}>
+                      {suggestions.map((option) => (
+                        <option key={option} value={option} />
+                      ))}
+                    </datalist>
+                  </label>
+                );
+              }
               const options = field.aspectName && liveAspects[field.id]?.length
                 ? liveAspects[field.id]
                 : optionsForField(field, selections);

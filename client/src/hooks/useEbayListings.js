@@ -12,9 +12,11 @@ export function useEbayListings({
   maxPrice = '',
   conditionIds = '',
   aspectFilter = '',
+  huntBrand = '',
+  huntModel = '',
 }) {
   return useQuery({
-    queryKey: ['ebayListings', query, categoryId, listingMode, limit, buyerProtectionMode, minPrice, maxPrice, conditionIds, aspectFilter],
+    queryKey: ['ebayListings', query, categoryId, listingMode, limit, buyerProtectionMode, minPrice, maxPrice, conditionIds, aspectFilter, huntBrand, huntModel],
     enabled,
     queryFn: () =>
       ebayService.searchItems({
@@ -26,6 +28,8 @@ export function useEbayListings({
         ...(maxPrice ? { maxPrice } : {}),
         ...(conditionIds ? { conditionIds } : {}),
         ...(aspectFilter ? { aspectFilter } : {}),
+        ...(huntBrand ? { huntBrand } : {}),
+        ...(huntModel ? { huntModel } : {}),
         ...(buyerProtectionMode ? { buyerProtectionMode } : {}),
       }),
     retry: 1,

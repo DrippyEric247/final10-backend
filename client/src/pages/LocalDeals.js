@@ -366,6 +366,8 @@ const LocalDeals = () => {
     maxPrice: huntConstraints?.maxPrice || '',
     conditionIds: huntConstraints?.conditionIds || '',
     aspectFilter: huntConstraints?.aspectFilter || '',
+    huntBrand: huntConstraints?.normalizedBrand || '',
+    huntModel: huntConstraints?.normalizedModel || '',
     offset: 0,
     buyerProtectionMode:
       buyerProtectionActive && buyerProtectionMode === BUYER_PROTECTION_FILTER_MODES.PROTECTED_PICKS
@@ -539,6 +541,8 @@ const LocalDeals = () => {
         ...(huntConstraints?.maxPrice ? { maxPrice: huntConstraints.maxPrice } : {}),
         ...(huntConstraints?.conditionIds ? { conditionIds: huntConstraints.conditionIds } : {}),
         ...(huntConstraints?.aspectFilter ? { aspectFilter: huntConstraints.aspectFilter } : {}),
+        ...(huntConstraints?.normalizedBrand ? { huntBrand: huntConstraints.normalizedBrand } : {}),
+        ...(huntConstraints?.normalizedModel ? { huntModel: huntConstraints.normalizedModel } : {}),
       });
       const incoming = data?.normalizedItems || data?.items || [];
       setExtraItems((prev) => {

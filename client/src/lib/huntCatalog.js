@@ -64,7 +64,7 @@ function selectField(id, label, options, extra = {}) {
   return { id, label, type: 'select', options, ...extra };
 }
 
-export const HUNT_CATEGORIES = Object.freeze([
+const HUNT_CATEGORY_SOURCE = Object.freeze([
   {
     id: 'sneakers',
     title: 'Live Preview Sneakers',
@@ -90,7 +90,8 @@ export const HUNT_CATEGORIES = Object.freeze([
     ebayCategoryId: '1059',
     loadingLine: 'Striking fashion lane...',
     fields: [
-      selectField('brand', 'Brand', ['Nike', 'Adidas', 'Carhartt', "Levi's", 'Polo Ralph Lauren'], { aspectName: 'Brand' }),
+      selectField('brand', 'Brand', ['Nike', 'Supreme', 'Adidas', 'Carhartt', "Levi's", 'Polo Ralph Lauren'], { aspectName: 'Brand' }),
+      { id: 'model', label: 'Model', type: 'text', placeholder: 'Optional model' },
       selectField('clothingType', 'Clothing type', ['Hoodie', 'Jacket', 'Jeans', 'Shirt', 'Pants']),
       selectField('size', 'Size', ['XS', 'S', 'M', 'L', 'XL', 'XXL']),
       selectField('fit', 'Fit', ['Regular', 'Slim', 'Relaxed', 'Oversized']),
@@ -123,6 +124,7 @@ export const HUNT_CATEGORIES = Object.freeze([
     ebayCategoryId: '139973',
     loadingLine: 'Launching gaming hunt...',
     fields: [
+      selectField('brand', 'Brand', ['Sony', 'Microsoft', 'Nintendo'], { aspectName: 'Brand' }),
       selectField('platform', 'Platform', Object.keys(GAMING_MODELS), { aspectName: 'Platform' }),
       selectField('consoleModel', 'Console model', [], { dependsOn: 'platform', optionsByParent: GAMING_MODELS }),
       selectField('storage', 'Storage', ['512GB', '1TB', '2TB']),
@@ -259,6 +261,7 @@ export const HUNT_CATEGORIES = Object.freeze([
     fields: [
       selectField('type', 'Type', ['Thermostat', 'Security camera', 'Smart speaker', 'Robot vacuum']),
       selectField('brand', 'Brand', ['Google', 'Amazon', 'Ring', 'Ecobee', 'iRobot'], { aspectName: 'Brand' }),
+      { id: 'model', label: 'Model', type: 'text', placeholder: 'Optional model' },
       selectField('conditionPref', 'Condition keyword', ['New', 'Used']),
     ],
   },
@@ -270,13 +273,54 @@ export const HUNT_CATEGORIES = Object.freeze([
     ebayCategoryId: '',
     loadingLine: 'Sweeping random finds...',
     fields: [
+      { id: 'brand', label: 'Brand', type: 'text', placeholder: 'Optional brand' },
+      { id: 'model', label: 'Model', type: 'text', placeholder: 'Optional model' },
       { id: 'keywords', label: 'Extra keywords', type: 'text', placeholder: 'Optional keywords' },
     ],
   },
 ]);
 
+/** Aliases collapse wording only. Nike and Jordan stay distinct brands. */
+export const BRAND_ALIASES = Object.freeze({
+  'air jordan': 'Jordan',
+  'air jordans': 'Jordan',
+});
+
+function flattenParents(map) {
+  return [...new Set(Object.values(map || {}).flat().map((row) => String(row || '').trim()).filter(Boolean))];
+}
+
+function withSearchableIdentity(category) {
+  return {
+    ...category,
+    fields: category.fields.map((field) => {
+      if (field.id === 'brand' || field.id === 'make') {
+        const options = field.options?.length ? field.options : flattenParents(field.optionsByParent);
+        return { ...field, type: 'suggest', role: 'brand', options, dependsOn: undefined };
+      }
+      if (field.id === 'model' || field.id === 'consoleModel') {
+        const options = field.options?.length ? field.options : flattenParents(field.optionsByParent);
+        return { ...field, type: 'suggest', role: 'model', options, dependsOn: undefined };
+      }
+      if (field.id === 'collection' || field.id === 'chassis') {
+        const options = field.options?.length ? field.options : flattenParents(field.optionsByParent);
+        return { ...field, type: 'suggest', options, dependsOn: undefined };
+      }
+      return field;
+    }),
+  };
+}
+
+export const HUNT_CATEGORIES = Object.freeze(HUNT_CATEGORY_SOURCE.map(withSearchableIdentity));
+
 export function huntCategoryById(id) {
   return HUNT_CATEGORIES.find((row) => row.id === id) || null;
+}
+
+export function canonicalBrandName(raw) {
+  const text = cleanToken(raw);
+  if (!text) return '';
+  return BRAND_ALIASES[text.toLowerCase()] || text;
 }
 
 export function optionsForField(field, selections = {}) {
@@ -287,6 +331,44 @@ export function optionsForField(field, selections = {}) {
     return field.optionsByParent?.[parent] || [];
   }
   return field.options || [];
+}
+
+function parentSuggestions(field, selections) {
+  if (!field?.optionsByParent) return field?.options || [];
+  for (const key of ['brand', 'make', 'platform', 'component']) {
+    const typed = cleanToken(selections[key]).toLowerCase();
+    if (!typed) continue;
+    const found = Object.keys(field.optionsByParent).find((name) => name.toLowerCase() === typed);
+    if (found) return field.optionsByParent[found];
+  }
+  return flattenParents(field.optionsByParent);
+}
+
+/** Suggestions only. A typed value is always accepted, even when it is not in this list. */
+export function suggestionsForField(field, selections = {}, liveValues = []) {
+  const live = Array.isArray(liveValues) ? liveValues : [];
+  const popular = parentSuggestions(field, selections);
+  const seen = new Set();
+  const out = [];
+  for (const row of [...live, ...popular]) {
+    const label = cleanToken(row);
+    const key = label.toLowerCase();
+    if (!label || seen.has(key)) continue;
+    seen.add(key);
+    out.push(label);
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
+function exactAspectValue(typed, allowed, { aliasTo } = {}) {
+  if (!Array.isArray(allowed) || !allowed.length) return '';
+  const candidates = [cleanToken(typed), cleanToken(aliasTo)].filter(Boolean);
+  for (const candidate of candidates) {
+    const hit = allowed.find((row) => cleanToken(row).toLowerCase() === candidate.toLowerCase());
+    if (hit) return cleanToken(hit);
+  }
+  return '';
 }
 
 function cleanToken(value) {
@@ -309,11 +391,15 @@ export function buildHuntSearch(category, selections = {}, options = {}) {
       const value = cleanToken(selections[field.id]);
       if (!value) continue;
       keywords.push(value);
-      if (!field.aspectName) continue;
-      const allowed = live[field.id];
-      if (Array.isArray(allowed) && allowed.some((row) => row.toLowerCase() === value.toLowerCase())) {
-        aspectParts.push(`${field.aspectName}:${value.replace(/[{}|,]/g, '')}`);
+      if (field.role === 'brand') {
+        const canonical = canonicalBrandName(value);
+        if (canonical && !value.toLowerCase().includes(canonical.toLowerCase())) keywords.push(canonical);
       }
+      if (!field.aspectName) continue;
+      const matched = exactAspectValue(value, live[field.id], {
+        aliasTo: field.role === 'brand' ? canonicalBrandName(value) : '',
+      });
+      if (matched) aspectParts.push(`${field.aspectName}:${matched.replace(/[{}|,]/g, '')}`);
     }
   }
 
@@ -333,5 +419,7 @@ export function buildHuntSearch(category, selections = {}, options = {}) {
     conditionIds,
     aspectFilter: aspectParts.join('|'),
     browseAll,
+    normalizedBrand: browseAll ? '' : canonicalBrandName(selections.brand || selections.make || ''),
+    normalizedModel: browseAll ? '' : cleanToken(selections.model || selections.consoleModel || ''),
   };
 }

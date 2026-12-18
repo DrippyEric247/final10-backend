@@ -243,6 +243,8 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       listingMode: listingModeRaw = 'mixed',
       endingSoonOnly: endingSoonOnlyRaw = 'false',
       aspectFilter = '',
+      huntBrand = '',
+      huntModel = '',
     } = req.query;
 
     const rawQ = String(q || keywords || '').trim();
@@ -313,6 +315,8 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
         categoryId: catRaw,
         locale: req.headers['accept-language'] || 'en-US',
         listings: items,
+        huntBrand: String(huntBrand || '').trim().slice(0, 80),
+        huntModel: String(huntModel || '').trim().slice(0, 80),
       });
     }
 

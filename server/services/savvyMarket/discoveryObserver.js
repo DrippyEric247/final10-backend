@@ -29,7 +29,7 @@ function isFresh(entity, now, freshnessMs) {
   return now.getTime() - new Date(entity.lastVerifiedAt).getTime() <= freshnessMs;
 }
 
-async function observeMarketplaceSearch({ query, categoryId, locale = 'en-US', listings = [] }) {
+async function observeMarketplaceSearch({ query, categoryId, locale = 'en-US', listings = [], huntBrand = '', huntModel = '' }) {
   if (!isSavvyMarketNetworkObserveEnabled()) return { skipped: 'disabled' };
   const database = describeMarketDatabase();
   if (!database.ok) return { skipped: 'database_unavailable' };
@@ -49,6 +49,19 @@ async function observeMarketplaceSearch({ query, categoryId, locale = 'en-US', l
     locale,
     now: now.toISOString(),
   });
+
+  const brandName = String(huntBrand || '').replace(/\s+/g, ' ').trim();
+  const modelName = String(huntModel || '').replace(/\s+/g, ' ').trim();
+  if (brandName || modelName) {
+    const identity = [brandName, modelName].filter(Boolean).join(' ');
+    await store.recordDemand({
+      subjectKey: `hunt:${identity.toLowerCase()}`.slice(0, 180),
+      normalizedSubject: identity,
+      category: normalized.category || 'hunt',
+      locale,
+      now: now.toISOString(),
+    });
+  }
 
   const productsSeen = [];
   const sample = (Array.isArray(listings) ? listings : []).slice(0, 8);
