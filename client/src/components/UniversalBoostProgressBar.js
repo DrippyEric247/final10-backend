@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 import { useSavvyMultiplier } from "../hooks/useSavvyMultiplier";
 import { UNIVERSAL_BAR_TASK_PULSE_EVENT } from "../lib/universalBoostProgress";
 import { POWER_UX } from "../lib/final10PowerConfig";
-import { savvyMultiplierBarView } from "../lib/savvyMultiplierBarView";
+import { savvyMultiplierBarView, SAVVY_MULTIPLIER_BAR_FLOOR } from "../lib/savvyMultiplierBarView";
 import PowerBar from "./PowerBar";
 import "../styles/UniversalBoostProgressBar.css";
 
@@ -20,11 +20,18 @@ const ROUTE_VARIANTS = [
 
 export default function UniversalBoostProgressBar() {
   const location = useLocation();
-  const savvy = useSavvyMultiplier({ refreshEvents: true });
+  const { refresh, effectiveMultiplier, coreMultiplierCap } = useSavvyMultiplier({
+    refreshEvents: true,
+  });
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+
   const [taskPulse, setTaskPulse] = useState(false);
   const [gainPulse, setGainPulse] = useState(false);
   const [tierUpFlash, setTierUpFlash] = useState(false);
   const [displayMultiplier, setDisplayMultiplier] = useState(1);
+  const displayMultiplierRef = useRef(displayMultiplier);
+  displayMultiplierRef.current = displayMultiplier;
   const [boostBump, setBoostBump] = useState(false);
   const [gainText, setGainText] = useState("");
   const [levelUpText, setLevelUpText] = useState("");
@@ -40,7 +47,7 @@ export default function UniversalBoostProgressBar() {
   }, [location.pathname]);
 
   useEffect(() => {
-    const bump = () => void savvy.refresh();
+    const bump = () => void refreshRef.current();
     window.addEventListener("storage", bump);
     window.addEventListener("f10-universal-progress-refresh", bump);
     window.addEventListener("f10-power-core-updated", bump);
@@ -49,20 +56,23 @@ export default function UniversalBoostProgressBar() {
       window.removeEventListener("f10-universal-progress-refresh", bump);
       window.removeEventListener("f10-power-core-updated", bump);
     };
-  }, [savvy.refresh]);
+  }, []);
 
   useEffect(() => {
     const onTaskPulse = () => {
-      void savvy.refresh();
+      void refreshRef.current();
       setTaskPulse(true);
       window.setTimeout(() => setTaskPulse(false), 520);
     };
     window.addEventListener(UNIVERSAL_BAR_TASK_PULSE_EVENT, onTaskPulse);
     return () =>
       window.removeEventListener(UNIVERSAL_BAR_TASK_PULSE_EVENT, onTaskPulse);
-  }, [savvy.refresh]);
+  }, []);
 
-  const bar = useMemo(() => savvyMultiplierBarView(savvy), [savvy]);
+  const bar = useMemo(
+    () => savvyMultiplierBarView({ effectiveMultiplier, coreMultiplierCap }),
+    [effectiveMultiplier, coreMultiplierCap]
+  );
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -101,10 +111,10 @@ export default function UniversalBoostProgressBar() {
 
   useEffect(() => {
     const target = bar.effective;
-    const start = Number(displayMultiplier) || target;
+    const start = Number(displayMultiplierRef.current) || target;
     if (Math.abs(target - start) < 0.001) {
       setDisplayMultiplier(target);
-      return;
+      return undefined;
     }
     const from = start;
     const to = target;
@@ -123,13 +133,28 @@ export default function UniversalBoostProgressBar() {
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bar.effective]);
 
   const animatedBar = useMemo(
-    () => savvyMultiplierBarView({ ...savvy, effectiveMultiplier: displayMultiplier }),
-    [savvy, displayMultiplier]
+    () =>
+      savvyMultiplierBarView({
+        effectiveMultiplier: displayMultiplier,
+        coreMultiplierCap,
+      }),
+    [displayMultiplier, coreMultiplierCap]
   );
+
+  const progressAria = useMemo(() => {
+    const min = SAVVY_MULTIPLIER_BAR_FLOOR;
+    const max = animatedBar.maxNormal;
+    const now = animatedBar.exceedsNormal
+      ? max
+      : Math.max(min, Math.min(max, animatedBar.effective));
+    const valueText = animatedBar.exceedsNormal
+      ? `${animatedBar.multiplierLabel} Savvy earnings multiplier, above the normal ${animatedBar.maxLabel} cap`
+      : `${animatedBar.multiplierLabel} Savvy earnings multiplier`;
+    return { min, max, now, valueText };
+  }, [animatedBar]);
 
   useEffect(
     () => () => {
@@ -150,10 +175,7 @@ export default function UniversalBoostProgressBar() {
         tierUpFlash ? " f10-ubp--tier-up" : ""
       }`}
       role="region"
-      aria-label="Power Multiplier progress bar"
-      aria-valuemin={1}
-      aria-valuemax={animatedBar.maxNormal}
-      aria-valuenow={animatedBar.effective}
+      aria-labelledby="f10-power-multiplier-heading"
     >
       {tierUpFlash ? (
         <div className="f10-ubp-tier-burst" aria-hidden />
@@ -164,13 +186,19 @@ export default function UniversalBoostProgressBar() {
         </div>
       ) : null}
       <div className="f10-ubp-stack">
-        <div className="f10-ubp-kicker">Power Multiplier</div>
+        <div className="f10-ubp-kicker" id="f10-power-multiplier-heading">
+          Power Multiplier
+        </div>
         <div className="f10-ubp-inner container" title={tooltip}>
           <PowerBar
             minLabel={animatedBar.minLabel}
             maxLabel={animatedBar.maxLabel}
             fillPercent={animatedBar.fill}
             multiplierLabel={animatedBar.multiplierLabel}
+            valueMin={progressAria.min}
+            valueMax={progressAria.max}
+            valueNow={progressAria.now}
+            valueText={progressAria.valueText}
             exceedsCap={animatedBar.exceedsNormal}
             showNearCompleteGlow={animatedBar.fill >= 0.85 && !animatedBar.exceedsNormal}
             gainText={gainText}

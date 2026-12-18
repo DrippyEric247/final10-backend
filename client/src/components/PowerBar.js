@@ -5,6 +5,10 @@ export default function PowerBar({
   maxLabel = "3.00x",
   fillPercent = 0,
   multiplierLabel = "1.00x",
+  valueMin = 1,
+  valueMax = 3,
+  valueNow = 1,
+  valueText = "",
   exceedsCap = false,
   showNearCompleteGlow = false,
   gainText = "",
@@ -13,6 +17,7 @@ export default function PowerBar({
 }) {
   const pct = Math.max(0, Math.min(1, Number(fillPercent) || 0));
   const edgeLeft = `${Math.round(pct * 100)}%`;
+  const a11yText = valueText || multiplierLabel;
   return (
     <div
       className={`f10-powerbar ${showNearCompleteGlow ? "f10-powerbar--near" : ""} ${
@@ -22,14 +27,18 @@ export default function PowerBar({
       <div className="f10-powerbar-row">
         <div className="f10-powerbar-tier f10-powerbar-tier--left">{minLabel}</div>
         <div className="f10-powerbar-middle">
-          <div
-            className="f10-powerbar-active-label"
-            style={{ left: edgeLeft }}
-            aria-hidden={!multiplierLabel}
-          >
+          <div className="f10-powerbar-active-label" style={{ left: edgeLeft }} aria-hidden="true">
             {multiplierLabel}
           </div>
-          <div className="f10-powerbar-track">
+          <div
+            className="f10-powerbar-track"
+            role="progressbar"
+            aria-valuemin={valueMin}
+            aria-valuemax={valueMax}
+            aria-valuenow={valueNow}
+            aria-valuetext={a11yText}
+            aria-label="Savvy Power Multiplier"
+          >
             <div className="f10-powerbar-fill" style={{ width: edgeLeft }} />
             <div className="f10-powerbar-glint" />
           </div>
