@@ -35,6 +35,8 @@ import {
   sellerTrustEvidenceSupportingLine,
 } from "../lib/sellerTrustEvidence";
 import type { DealListing } from "../components/deals/DealCard";
+import ScoutDealCard from "../components/scoutCards/ScoutDealCard";
+import { listingToDealIntelligence } from "../lib/listingToDealIntelligence";
 import "../styles/best-move-insights.css";
 import "../styles/OnboardingBestMove.css";
 
@@ -106,26 +108,9 @@ function trustBand(score: number): "high" | "medium" | "low" {
  * floor so the copy still feels aspirational when the pool is thin, and
  * 99% as a ceiling because honesty matters.
  */
-function betterThanPct(totalCandidates: number): number {
-  if (!Number.isFinite(totalCandidates) || totalCandidates <= 1) return 82;
-  const raw = ((totalCandidates - 1) / totalCandidates) * 100;
-  return Math.min(99, Math.max(70, Math.round(raw)));
-}
-
-/**
- * Stable pseudo-random FOMO count (3–12) keyed on listing identity so the
- * number doesn't flicker on re-render but varies across picks. This is a
- * placeholder — the real "watchers" feed will replace it later.
- */
-function fomoWatcherCount(c: InstantBestMoveCandidate): number {
-  const key = String(
-    c.listing.itemId ?? c.listing.id ?? c.listing.itemWebUrl ?? c.listing.title ?? "f10"
-  );
-  let hash = 0;
-  for (let i = 0; i < key.length; i += 1) {
-    hash = (hash * 31 + key.charCodeAt(i)) | 0;
-  }
-  return 3 + (Math.abs(hash) % 10); // 3..12
+function betterThanPct(totalCandidates: number): number | null {
+  if (!Number.isFinite(totalCandidates) || totalCandidates <= 1) return null;
+  return Math.round(((totalCandidates - 1) / totalCandidates) * 100);
 }
 
 /** Animated 0 → target count-up, ~900ms, ease-out cubic. */
@@ -579,9 +564,10 @@ function ResultPanel({
   const isHighConfidence = decision.confidence === "high";
   const badgeLabel = matchLabel;
   const beatsPct = betterThanPct(totalCandidates);
-  const watchers = fomoWatcherCount(active);
   const bonusCount = useCountUp(bonusPoints, true, 1100);
+  const dealIntelligence = listingToDealIntelligence(listing as Record<string, unknown>);
   const hasSavings = savingsAmount > 0;
+  const verifiedSavings = hasSavings && listing.marketValue != null;
   const displayedSavingsPct = hasSavings ? Math.max(1, Math.round(savingsPercent)) : 0;
   const numericPrice = Number(price);
   const alertPayload = {
@@ -652,15 +638,23 @@ function ResultPanel({
           <span className="onboard-move-card-category">
             {labelForInterest(active.interest)}
           </span>
-          {hasSavings ? (
+          {verifiedSavings ? (
             <span className="onboard-move-card-savings-flag" aria-hidden>
-              −{displayedSavingsPct}% under market
+              −{displayedSavingsPct}% vs verified range
             </span>
           ) : null}
         </div>
         <div className="onboard-move-card-body">
           <div className="onboard-move-card-move">{bestMoveLabel(active)}</div>
           <h3 className="onboard-move-card-title">{title}</h3>
+
+          <ScoutDealCard
+            intelligence={dealIntelligence}
+            liveListing
+            compact
+            liveSeconds={undefined}
+            onSave={undefined}
+          />
 
           <WhySavvyPickedSection
             item={listing as DealListing}
@@ -677,7 +671,7 @@ function ResultPanel({
             />
           ) : null}
 
-          {hasSavings && listing.marketValue != null ? (
+          {verifiedSavings ? (
             <div className="onboard-move-price-hero" aria-label="Price vs market price">
               <div className="onboard-move-price-primary">
                 {formatCurrency(price)}
@@ -717,13 +711,15 @@ function ResultPanel({
                 {sellerTrustEvidenceSupportingLine(sellerEvidence) || sellerEvidence.final10Note}
               </p>
             </div>
-            <div className="onboard-move-stat rank">
-              <div className="onboard-move-stat-label">Scored above</div>
-              <div className="onboard-move-stat-value">
-                {beatsPct}%
-                <span className="onboard-move-stat-suffix"> of listings</span>
+            {beatsPct != null ? (
+              <div className="onboard-move-stat rank">
+                <div className="onboard-move-stat-label">Ranked ahead of</div>
+                <div className="onboard-move-stat-value">
+                  {beatsPct}%
+                  <span className="onboard-move-stat-suffix"> of this search</span>
+                </div>
               </div>
-            </div>
+            ) : null}
           </div>
 
           <div className="onboard-move-meta">
@@ -738,9 +734,6 @@ function ResultPanel({
                 variant="inline"
               />
             ) : null}
-            <div className="onboard-move-meta-chip fomo" aria-live="polite">
-              👀 {watchers} people watching
-            </div>
           </div>
 
           <div className="onboard-move-reward">

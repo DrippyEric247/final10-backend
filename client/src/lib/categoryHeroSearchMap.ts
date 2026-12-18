@@ -20,13 +20,40 @@ export type HeroCategoryKey =
 export const categoryHeroSearchMap: Readonly<
   Record<HeroCategoryKey, readonly string[]>
 > = {
-  gaming: ["Sony PlayStation 5 console"],
-  auto: ["OBD2 scanner", "automotive tool kit"],
+  gaming: [
+    "Sony PlayStation 5 console",
+    "Nintendo Switch OLED",
+    "Xbox Series X console",
+  ],
+  auto: [
+    "performance cold air intake",
+    "performance exhaust",
+    "OBD2 scanner",
+  ],
   home: ["desk chair", "modern furniture"],
-  tech: ["Apple AirPods Pro", "MacBook"],
-  fashion: ["Nike sneakers"],
-  sneakers: ["Nike sneakers"],
-  collectibles: ["pokemon booster box", "trading card elite trainer box"],
+  tech: [
+    "NVIDIA GeForce graphics card",
+    "RTX graphics card",
+    "Apple MacBook",
+  ],
+  fashion: [
+    "Supreme streetwear",
+    "Off-White",
+    "BAPE hoodie",
+    "Nike sneakers",
+  ],
+  sneakers: [
+    "Air Jordan 1",
+    "Air Jordan 4",
+    "Nike SB Dunk",
+    "Travis Scott Nike",
+    "Nike Dunk",
+  ],
+  collectibles: [
+    "pokemon booster box",
+    "pokemon elite trainer box",
+    "charizard pokemon card",
+  ],
   travel: ["carry on luggage"],
   fitness: ["adjustable dumbbells"],
   family: ["kids tablet"],
@@ -56,9 +83,9 @@ const HERO_KEYWORD_HINTS: Partial<Record<HeroCategoryKey, readonly RegExp[]>> = 
   auto: [/obd2|scanner|automotive|tool\s+kit/i],
   home: [/desk\s+chair|chair|furniture/i],
   tech: [/airpods|macbook|apple/i],
-  fashion: [/nike|sneaker/i],
-  sneakers: [/nike|sneaker|jordan/i],
-  collectibles: [/pokemon|booster|trading\s+card/i],
+  fashion: [/supreme|off-white|bape|nike|streetwear|hoodie|jordan/i],
+  sneakers: [/jordan|nike|dunk|sb\b|travis|yeezy|sneaker/i],
+  collectibles: [/pokemon|booster|charizard|trading\s+card|elite trainer/i],
   travel: [/carry[\s-]?on|luggage/i],
   fitness: [/dumbbell/i],
   family: [/kids?\s+tablet|tablet/i],
@@ -75,6 +102,22 @@ export function isLowWowOnboardingTitle(title: string): boolean {
   const t = String(title || "").trim();
   if (t.length < 4) return true;
   return LOW_WOW_TITLE_PATTERNS.some((pat) => pat.test(t));
+}
+
+const DESIRABILITY_HINTS: readonly RegExp[] = [
+  /\bair\s+jordan\b|\bjordan\s+[1-9]\b/i,
+  /\bnike\s+sb\b|\btravis\s+scott\b/i,
+  /\bsupreme\b|\boff[-\s]?white\b|\bbape\b/i,
+  /\bplaystation\s*5\b|\bps5\b|\bxbox\s+series\b|\bswitch\s+oled\b/i,
+  /\brtx\b|\bgeforce\b|\bgraphics\s+card\b/i,
+  /\bpok[eé]mon\b|\bcharizard\b|\bbooster\s+box\b/i,
+  /\bcold\s+air\s+intake\b|\bperformance\s+exhaust\b/i,
+];
+
+/** Demand/desirability hint only. Does not imply the listing is under market. */
+export function desirabilityHintScore(title: string): number {
+  const text = String(title || "");
+  return DESIRABILITY_HINTS.reduce((score, pattern) => (pattern.test(text) ? score + 8 : score), 0);
 }
 
 export function titleMatchesHeroIntent(

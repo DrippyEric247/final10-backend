@@ -22,10 +22,16 @@ import type { BestMoveResult } from "../types/bestMove";
 import type { TrustScoreResult } from "../types/trustScore";
 import { buildSellerTrustEvidence, sellerTrustEvidenceSummary } from "./sellerTrustEvidence";
 import {
+  desirabilityHintScore,
   getHeroSearchQueriesForInterest,
   isLowWowOnboardingTitle,
   titleMatchesHeroIntent,
 } from "./categoryHeroSearchMap";
+import {
+  chooseFreshCandidate,
+  readRecentOnboardingListingIds,
+  rememberOnboardingListingId,
+} from "./onboardingRecentPicks";
 import { getInterestConfig, labelForInterest } from "./onboardingInterests";
 import type { InterestId } from "./onboardingPreferences";
 import { buildApiUrl } from "./runtimeApi";
@@ -711,12 +717,7 @@ function filterOnboardingHeroCandidates(
 /** Composite score for comparing one finalist per selected category. */
 export function computeOnboardingFinalistScore(c: InstantBestMoveCandidate): number {
   const trust = c.trust.trustScore;
-  const savings = clamp(c.savingsPercent * 1.55, 0, 100);
-  const price = pickComparablePrice(c.listing) ?? 0;
-  const priceAttractiveness =
-    price > 0
-      ? clamp(88 - Math.log10(Math.max(price, 1)) * 14, 28, 92)
-      : 45;
+  const savings = hasVerifiedMarketEvidence(c) ? clamp(c.savingsPercent * 1.55, 0, 100) : 0;
   const seller = c.trust.isMegaReputation
     ? 96
     : c.trust.isEstablishedSeller
@@ -729,18 +730,18 @@ export function computeOnboardingFinalistScore(c: InstantBestMoveCandidate): num
   const heroBoost = titleMatchesHeroIntent(c.interest, String(c.listing.title || ""))
     ? 14
     : 0;
-  const underMarketBoost = isUnderMarket(c) ? 10 : 0;
+  const underMarketBoost = hasVerifiedMarketEvidence(c) ? 10 : 0;
   const popularityBoost =
     (c.popularityScore ?? computePopularityScore(c.listing, c.interest).score) *
     POPULARITY_RANK_WEIGHTS.finalistBoost;
   return (
     trust * 0.34 +
     savings * 0.26 +
-    priceAttractiveness * 0.1 +
     seller * 0.16 +
     demand * 0.08 +
     heroBoost +
     underMarketBoost +
+    desirabilityHintScore(String(c.listing.title || "")) +
     c.instantScore * 0.06 +
     popularityBoost
   );
@@ -753,34 +754,30 @@ function compareOnboardingFinalists(
   return computeOnboardingFinalistScore(a) - computeOnboardingFinalistScore(b);
 }
 
-function pickStrongerFinalist(
-  current: InstantBestMoveCandidate | null,
-  next: InstantBestMoveCandidate | null
-): InstantBestMoveCandidate | null {
-  if (!next) return current;
-  if (!current) return next;
-  return compareOnboardingFinalists(next, current) > 0 ? next : current;
+function hasVerifiedMarketEvidence(c: InstantBestMoveCandidate): boolean {
+  const market = toNum(c.listing.marketValue);
+  const price = pickComparablePrice(c.listing);
+  return Boolean(market && price && market > price && c.savingsAmount > 0);
 }
 
 function buildHeroPickedReason(pick: InstantBestMoveCandidate): string {
   const label = labelForInterest(pick.interest);
-  if (pick.savingsPercent >= 5 || pick.savingsAmount > 0) {
-    return `Picked because ${label} is trending and this listing is under market.`;
+  if (hasVerifiedMarketEvidence(pick)) {
+    return `Personalized ${label} discovery with verified sold-price evidence showing it under that range.`;
   }
   if (pick.trust.trustScore >= 78) {
-    return `Picked because ${label} is trending with top trust and seller quality.`;
+    return `Personalized ${label} discovery. Seller trust is strong. Market valuation evidence is not sufficient to claim savings.`;
   }
-  return `Picked because ${label} is trending and this is the strongest hero deal right now.`;
+  return `Personalized ${label} discovery from live listings in your interests. Not a verified savings claim.`;
 }
 
 function buildHeroMatchMessage(
   pick: InstantBestMoveCandidate,
   finalistCount: number
 ): string {
-  const savingsLine =
-    pick.savingsAmount > 0
-      ? `Est. savings ${pick.savingsPercent >= 1 ? `${Math.round(pick.savingsPercent)}%` : formatUsd(pick.savingsAmount)}.`
-      : 'Strong value vs market.';
+  const savingsLine = hasVerifiedMarketEvidence(pick)
+    ? `Verified range shows about ${pick.savingsPercent >= 1 ? `${Math.round(pick.savingsPercent)}%` : formatUsd(pick.savingsAmount)} under that midpoint.`
+    : "Personalized discovery. Not a verified savings claim.";
   const evidence = buildSellerTrustEvidence(
     (pick.listing || {}) as Record<string, unknown>,
     pick.trust
@@ -810,20 +807,23 @@ async function searchCategoryHeroFinalist(
   options: FetchInstantBestMoveOptions
 ): Promise<{
   finalist: InstantBestMoveCandidate | null;
+  pool: InstantBestMoveCandidate[];
   widened: boolean;
   scoredCount: number;
 }> {
   const cfg = getInterestConfig(interest);
   const heroQueries = [...getHeroSearchQueriesForInterest(interest)];
-  const fallbackQuery = cfg?.query ? [cfg.query] : [];
+  const fallbackQuery = cfg?.query && !heroQueries.includes(cfg.query) ? [cfg.query] : [];
   const queries = [...heroQueries, ...fallbackQuery];
-  let categoryBest: InstantBestMoveCandidate | null = null;
+  const rotateBy = readRecentOnboardingListingIds().length % Math.max(queries.length, 1);
+  const rotated = queries.slice(rotateBy).concat(queries.slice(0, rotateBy));
+  const pool: InstantBestMoveCandidate[] = [];
+  const seen = new Set<string>();
   let widened = false;
-  let scoredCount = 0;
 
-  for (let i = 0; i < queries.length; i += 1) {
-    const q = queries[i];
-    const isHeroQuery = i < heroQueries.length;
+  for (let i = 0; i < rotated.length; i += 1) {
+    const q = rotated[i];
+    const isHeroQuery = heroQueries.includes(q);
     const { items, widened: wasWidened } = await searchWithCategoryFallback({
       q,
       limit: options.perCategoryLimit ?? DEFAULT_PER_CATEGORY_LIMIT,
@@ -837,21 +837,19 @@ async function searchCategoryHeroFinalist(
       interest,
       isHeroQuery
     );
-    scoredCount += scored.length;
-    const ranked = rankCandidates(scored);
-    const pick = pickBestCandidate(ranked, ["strict", "standard", "relaxed"]);
-    categoryBest = pickStrongerFinalist(categoryBest, pick);
-    if (
-      pick &&
-      isHeroQuery &&
-      meetsBestMoveQuality(pick, "standard") &&
-      titleMatchesHeroIntent(interest, String(pick.listing.title || ""))
-    ) {
-      break;
+    for (const candidate of scored) {
+      const id = listingIdentity(candidate.listing);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      pool.push(candidate);
     }
   }
 
-  return { finalist: categoryBest, widened, scoredCount };
+  const ranked = [...pool].sort((a, b) => computeOnboardingFinalistScore(b) - computeOnboardingFinalistScore(a));
+  const fresh = chooseFreshCandidate(ranked, (c) => listingIdentity(c.listing), readRecentOnboardingListingIds());
+  const qualified = fresh && meetsBestMoveQuality(fresh, "relaxed") ? fresh : ranked.find((c) => meetsBestMoveQuality(c, "relaxed")) || null;
+
+  return { finalist: qualified, pool: ranked, widened, scoredCount: pool.length };
 }
 
 async function fetchFirstOnboardingHeroBestMove(
@@ -871,6 +869,8 @@ async function fetchFirstOnboardingHeroBestMove(
   const emptyInterests: InterestId[] = [];
   let widened = false;
   let totalScored = 0;
+  const combined: InstantBestMoveCandidate[] = [];
+  const seen = new Set<string>();
 
   settled.forEach((entry, idx) => {
     const interest = unique[idx];
@@ -878,24 +878,35 @@ async function fetchFirstOnboardingHeroBestMove(
       emptyInterests.push(interest);
       return;
     }
-    const { finalist, widened: wasWidened, scoredCount } = entry.value;
+    const { finalist, pool, widened: wasWidened, scoredCount } = entry.value;
     widened = widened || wasWidened;
     totalScored += scoredCount;
-    if (finalist) {
-      finalists.push(finalist);
-    } else {
-      emptyInterests.push(interest);
+    if (finalist) finalists.push(finalist);
+    else emptyInterests.push(interest);
+    for (const candidate of pool || []) {
+      const id = listingIdentity(candidate.listing);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      combined.push(candidate);
     }
   });
 
-  if (!finalists.length) {
+  const rankedCombined = [...combined].sort(
+    (a, b) => computeOnboardingFinalistScore(b) - computeOnboardingFinalistScore(a)
+  );
+  const recent = readRecentOnboardingListingIds();
+  const pick =
+    chooseFreshCandidate(rankedCombined, (c) => listingIdentity(c.listing), recent) ||
+    (finalists.length
+      ? finalists.reduce((best, c) => (compareOnboardingFinalists(c, best) > 0 ? c : best))
+      : null);
+
+  if (!pick) {
     debugLog("hero_search_empty", { interests: unique, totalScored });
     return null;
   }
 
-  const pick = finalists.reduce((best, c) =>
-    compareOnboardingFinalists(c, best) > 0 ? c : best
-  );
+  rememberOnboardingListingId(listingIdentity(pick.listing));
 
   debugLog("hero_search_pick", {
     pickInterest: pick.interest,
@@ -905,17 +916,16 @@ async function fetchFirstOnboardingHeroBestMove(
     title: pick.listing.title,
   });
 
-  const heroResult = buildSuccessResult(pick, [pick], {
-    matchType: "exact",
-    matchLabel: "Exact Match",
-    matchMessage: buildHeroMatchMessage(pick, finalists.length),
+  const heroResult = buildSuccessResult(pick, rankedCombined.length ? rankedCombined : [pick], {
+    matchType: hasVerifiedMarketEvidence(pick) ? "exact" : "closest_strong_match",
+    matchLabel: hasVerifiedMarketEvidence(pick) ? "Exact Match" : "Closest Strong Match",
+    matchMessage: buildHeroMatchMessage(pick, Math.max(finalists.length, rankedCombined.length)),
     pickedReason: buildHeroPickedReason(pick),
     searchedInterests: unique,
     emptyInterests,
-    totalCandidates: Math.max(finalists.length, totalScored),
+    totalCandidates: Math.max(rankedCombined.length, totalScored),
     widenedSearch: widened,
   });
-  heroResult.alternates = [];
   return heroResult;
 }
 
