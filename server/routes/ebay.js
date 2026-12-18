@@ -280,7 +280,7 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       String(conditionIds || ''),
       endingSoonOnly ? '1' : '0',
       String(aspectFilter || ''),
-      'rel-v4',
+      'rel-v5',
     ]);
 
     const data = await loadEbayBrowseSearch(req, {

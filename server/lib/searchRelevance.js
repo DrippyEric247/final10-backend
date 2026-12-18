@@ -16,7 +16,7 @@ const PROFILES = [
     categoryId: '',
     core: /\b(t-?shirts?|tees?\b|hoodies?|jackets?|jeans|pants|trousers|chinos|dresses?|gowns?|socks?|sweaters?|sweatshirts?|coats?|blazers?|suits?|skirts?|shorts|blouses?|polos?|cardigans?|vests?|leggings?|denim|camisoles?|outerwear|shirts?|overalls|rompers?|cargos?)\b/i,
     coreCategory: /\b(shirts?|hoodies?|jackets?|jeans|pants|dresses?|sweaters?|sweatshirts?)\b/i,
-    drop: /\b(dolls?|barbie|american girl|18\s*inch|porch goose|microfiber|towels?|cleaning cloth|polishing cloth|stickers?|decals?|appliques?|garment racks?|clothes organizers?|liquid dye|fabric dye|nikwax|waterproofer|remnants?|incontinence|ironing|donation bins?|drop boxes?|vacuum bags|vacuum seal|moth traps?|face masks?|washing machines?|power banks?)\b/i,
+    drop: /\b(dolls?|barbie|american girl|lalaloopsy|18\s*inch|porch goose|microfiber|towels?|cleaning cloth|polishing cloth|stickers?|decals?|appliques?|embroidered patch|denim patch|iron on patch|sew on|garment racks?|clothes organizers?|liquid dye|fabric dye|nikwax|waterproofer|remnants?|incontinence|ironing|donation bins?|drop boxes?|vacuum bags|vacuum seal|moth traps?|face masks?|washing machines?|power banks?|clothing outfits)\b/i,
     dropUnlessQuery: /\b(doll|towel|sticker|decal|dye|rack)\b/i,
     reason: 'unrelated_to_clothing',
   },

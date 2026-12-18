@@ -79,6 +79,8 @@ describe('search relevance parity', () => {
       item('Clothing Moth Traps 8 Pack'),
       item('Underwear Washing Machine Mini Socks'),
       item('Heated Vest Battery Power Bank'),
+      item('Gucci Embroidered Patch Sew On Jacket'),
+      item('Lalaloopsy Clothing Outfits Party Dress'),
       item('Ariat Work Pants'),
     ], 'clothing').items.map((row) => row.title)).toEqual([
       'Hanes Men Crew neck T-Shirt',
