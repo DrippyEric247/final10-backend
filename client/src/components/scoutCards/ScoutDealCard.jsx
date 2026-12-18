@@ -7,6 +7,7 @@ import {
   EbayMoneyBackGuaranteeBackSection,
   EbayMoneyBackGuaranteeChip,
 } from "../ebay/EbayMoneyBackGuarantee";
+import { dealCardFrontFacts } from "../../lib/dealCardFrontFacts";
 import "./scoutCards.css";
 
 const PARTICLE_COUNT = { common: 0, rare: 4, epic: 5, legendary: 6, mythic: 6 };
@@ -42,6 +43,32 @@ function fmtObserved(iso) {
 
 function stop(e) {
   e.stopPropagation();
+}
+
+function DealCardFacts({ intelligence }) {
+  const facts = dealCardFrontFacts(intelligence);
+  return (
+    <div
+      className="scout-card-facts"
+      onWheel={stop}
+      onTouchMove={stop}
+      tabIndex={0}
+      aria-label="Listing details"
+    >
+      <h2 className="scout-card-title">{facts.title}</h2>
+      <dl>
+        <div><dt>Listing price</dt><dd>{facts.price}</dd></div>
+        <div><dt>Brand</dt><dd>{facts.brand}</dd></div>
+        <div><dt>Model</dt><dd>{facts.model}</dd></div>
+        {facts.specs.map((row) => (
+          <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>
+        ))}
+        <div><dt>Condition</dt><dd>{facts.condition}</dd></div>
+        <div><dt>Description</dt><dd>{facts.description}</dd></div>
+        <div><dt>Shipping</dt><dd>{facts.shipping}</dd></div>
+      </dl>
+    </div>
+  );
 }
 
 function ClaimTag({ kind }) {
@@ -139,18 +166,18 @@ function ScoutDealCard({
         onPointerMove={motionOff ? undefined : tilt.onPointerMove}
         onPointerLeave={tilt.onPointerLeave}
       >
-        <span
-          key={coinSpin}
-          className={`scout-coin ${coinSpin > 0 ? "scout-coin--spin" : ""}`}
-          aria-hidden
+        <button
+          type="button"
+          ref={frontButton}
+          className="scout-coin"
+          onClick={toggle}
+          aria-label={`Tap to reveal stats${listing.title ? `: ${listing.title}` : ""}`}
         >
-          <img src={coinImage} alt="" draggable="false" />
-        </span>
+          <img key={coinSpin} className={coinSpin > 0 ? "is-spin" : ""} src={coinImage} alt="" draggable="false" />
+        </button>
 
         <div className={`scout-card ${flipped ? "is-flipped" : ""}`}>
           <div className="scout-card-face scout-card-face--front" aria-hidden={flipped} inert={flipped ? "" : undefined}>
-            <button type="button" ref={frontButton} className="scout-card-flip-front"
-              onClick={toggle} aria-label={`Tap to reveal stats${listing.title ? `: ${listing.title}` : ""}`} />
             <span className="scout-card-frame" aria-hidden />
             <span className="scout-card-holo" aria-hidden />
             {particles > 0 ? (
@@ -196,7 +223,7 @@ function ScoutDealCard({
                 <span className="scout-rarity-pill">{colors.label}</span>
                 <span className="scout-card-price">{money(listing.price, currency)}</span>
               </div>
-              <h2 className="scout-card-title">{listing.title}</h2>
+              <DealCardFacts intelligence={intelligence} />
               {moneyBack?.applicable ? (
                 <EbayMoneyBackGuaranteeChip intelligence={intelligence} compact={compact} />
               ) : null}
@@ -227,7 +254,7 @@ function ScoutDealCard({
                   : "Live eBay listing · intelligence from available Final10 signals."}</p>
               ) : null}
               <p className="scout-card-hint" aria-hidden>
-                Tap to Reveal Stats
+                Flip the coin
               </p>
             </div>
           </div>
@@ -457,7 +484,7 @@ function ScoutDealCard({
                   aria-pressed={saved}
                   disabled={saving}
                 >
-                  {saved ? "Saved" : saving ? "Saving…" : "Save"}
+                  {saved ? "On Watchlist" : saving ? "Saving…" : "Add to Watchlist"}
                 </button>
               ) : null}
               <button

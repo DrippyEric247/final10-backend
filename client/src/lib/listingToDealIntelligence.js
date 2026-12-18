@@ -20,6 +20,17 @@ import { summarizeBuyerProtection } from "@savvy/core/intelligence";
 import { buildSellerTrustEvidence, sellerTrustEvidenceSummary } from "./sellerTrustEvidence";
 import { evaluateTrustScore, trustScoreInputFromListing } from "./trustScoreEngine";
 
+function textOrNull(raw) {
+  if (raw == null) return null;
+  const text = String(raw).replace(/\s+/g, " ").trim();
+  return text || null;
+}
+
+function conditionLabel(raw) {
+  if (typeof raw === "string") return textOrNull(raw);
+  return textOrNull(raw?.conditionDisplayName || raw?.condition);
+}
+
 function numberOrNull(raw) {
   if ((typeof raw !== "string" && typeof raw !== "number") || String(raw).trim() === "") return null;
   const n = Number(raw);
@@ -246,8 +257,13 @@ export function listingToDealIntelligence(rawItem, options = {}) {
       title,
       price: Number.isFinite(itemPrice) ? itemPrice : null,
       currency,
-      condition: enriched.condition || null,
+      condition: conditionLabel(enriched.condition),
       availability,
+      shortDescription: textOrNull(enriched.shortDescription || enriched.description),
+      aspects: enriched.localizedAspects || enriched.aspects || null,
+      category: textOrNull(enriched.categoryPath || enriched.categoryName || enriched.category),
+      shippingCost: shipping,
+      freeShipping: Boolean(enriched.freeShipping || enriched.shippingFree || shipping === 0),
       imageUrl: enriched.imageUrl || null,
       bidCount: bids,
       endsAtMs: enriched.endsAtMs,
@@ -258,6 +274,8 @@ export function listingToDealIntelligence(rawItem, options = {}) {
     },
     productIdentity: {
       ...productIdentity,
+      brand: productIdentity.brand || textOrNull(enriched.brand),
+      model: productIdentity.model || textOrNull(enriched.model),
       claims: [],
     },
     totalCost,

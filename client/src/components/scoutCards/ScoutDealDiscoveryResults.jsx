@@ -66,7 +66,7 @@ function ScoutDealListRow({ intelligence, onSave, saved, saving, badge, liveSeco
         ) : null}
         {onSave ? (
           <button type="button" className="scout-deal-list-row__btn" onClick={onSave} disabled={saved || saving}>
-            {saved ? "Saved" : saving ? "Saving…" : "Save"}
+            {saved ? "On Watchlist" : saving ? "Saving…" : "Add to Watchlist"}
           </button>
         ) : null}
       </div>

@@ -345,6 +345,7 @@ app.use('/api/mcp', mcpRoutes);
 app.use('/api/promo-codes', promoCodeRoutes);
 app.use('/api/easter-eggs', easterEggRoutes);
 app.use('/api/promotions', promotionRoutes);
+app.use('/api/deal-cards', require('./routes/dealCards'));
 app.use('/api/bug-reports', bugReportRoutes);
 app.use('/api/shield', shieldRoutes);
 app.use('/final10', shieldEnforcementRouter);

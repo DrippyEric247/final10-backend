@@ -40,10 +40,15 @@ export const MORE_MENU_SECTIONS = Object.freeze([
       { key: 'bestMoves', name: 'Best Moves', shortLabel: 'Best Moves', path: '/feed' },
       {
         key: 'watchlist',
-        name: 'Watchlist',
+        name: 'Deal Card Watchlist',
         shortLabel: 'Watchlist',
-        path: '/auctions',
-        search: '?watchlist=1',
+        path: '/deal-card-watchlist',
+      },
+      {
+        key: 'dealCardCollection',
+        name: 'Deal Card Collection',
+        shortLabel: 'Collection',
+        path: '/deal-card-collection',
       },
       { key: 'sellerDashboard', name: 'Seller Dashboard', shortLabel: 'Seller', path: '/seller-dashboard' },
       {

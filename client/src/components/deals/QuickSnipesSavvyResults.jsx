@@ -25,6 +25,7 @@ import { buildSellerTrustEvidence } from '../../lib/sellerTrustEvidence';
 import ScoutDealDiscoveryResults from '../scoutCards/ScoutDealDiscoveryResults';
 import '../scoutCards/scoutCards.css';
 import { EbayMoneyBackGuaranteeChip } from '../ebay/EbayMoneyBackGuarantee';
+import { watchPayloadFromItem } from '../../lib/dealCardLibraryClient';
 
 const TRENDING_SNEAKERS = [
   { label: 'Jordan 1', query: 'air jordan 1' },
@@ -730,16 +731,15 @@ export default function QuickSnipesSavvyResults({
       const key = 'f10_quick_snipe_alerts_v1';
       const raw = JSON.parse(localStorage.getItem(key) || '[]');
       if (raw.some((x) => String(x.id) === id)) {
-        setBanner('Already watching this deal in Saved Alerts.');
+        setBanner('Already on your Deal Card Watchlist.');
         window.setTimeout(() => setBanner(''), 2800);
         return true;
       }
 
       if (hasAuthTokenForRanking()) {
         await promotionService.watchListing(id, {
-          title: String(item.title || '').slice(0, 120),
-          image: String(item.imageUrl || item.image || ''),
-          url: String(resolveDirectItemUrl(item) || ''),
+          ...watchPayloadFromItem(item),
+          url: String(resolveDirectItemUrl(item) || item.itemWebUrl || item.url || ''),
         });
       }
 
@@ -752,7 +752,7 @@ export default function QuickSnipesSavvyResults({
       localStorage.setItem(key, JSON.stringify(raw.slice(0, 40)));
       trackQuickSnipeAction('save_alert', { itemId: id });
       emitPowerToast(8, 'Deal alert saved to your dock.');
-      setBanner('Saved to Savvy Deal Alerts.');
+      setBanner('Added to your Deal Card Watchlist.');
       window.setTimeout(() => setBanner(''), 2800);
       return true;
     } catch {

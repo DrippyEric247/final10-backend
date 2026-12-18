@@ -57,6 +57,8 @@ import ResetPassword from "./pages/ResetPassword";   // public
 import SocialAuthCallback from "./pages/SocialAuthCallback"; // public (OAuth landing)
 import Auctions from "./pages/Auctions";          // public
 import AlertsCommandCenter from "./pages/AlertsCommandCenter";              // protected
+import DealCardWatchlist from "./pages/DealCardWatchlist";
+import DealCardCollection from "./pages/DealCardCollection";
 import BuildWarsPage from "./pages/BuildWarsPage";
 import AuctionDetail from "./pages/AuctionDetail"; // public
 import Profile from "./pages/Profile";            // protected
@@ -218,7 +220,7 @@ export default function App() {
   const isOnboardingRoute = /^\/onboarding\b/.test(location.pathname);
   const isSavvyWatchRoute = /^\/watch\b/.test(location.pathname);
   const isUniverseDemoRoute = /^\/(savvy-universe|scout-cards-prototype)\b/.test(location.pathname);
-  const isScoutPackRoute = /^\/(scout-cards-prototype|auctions|local-deals|alerts)\/?$/.test(location.pathname);
+  const isScoutPackRoute = /^\/(scout-cards-prototype|auctions|local-deals|alerts|deal-card-watchlist|deal-card-collection)\/?$/.test(location.pathname);
   const isSavvyWatchOverlayRoute = /^\/watch\/[^/]+\/overlay\/?$/.test(location.pathname);
   const isMinimalChromeRoute = isSavvyWatchRoute || isOnboardingRoute;
   const onboardingComplete = user ? hasCompletedOnboarding(onboardingUserId(user)) : true;
@@ -490,6 +492,22 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <AlertsCommandCenter />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/deal-card-watchlist"
+            element={
+              <ProtectedRoute>
+                <DealCardWatchlist />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/deal-card-collection"
+            element={
+              <ProtectedRoute>
+                <DealCardCollection />
               </ProtectedRoute>
             }
           />

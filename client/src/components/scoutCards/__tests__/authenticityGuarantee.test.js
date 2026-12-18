@@ -172,7 +172,7 @@ describe("ScoutDealCard authenticity states", () => {
     expect(container.querySelector(".scout-card-scene--compact .scout-auth-chip--check")).toBeTruthy();
     flip();
     expect(container.querySelector(".scout-card.is-flipped")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Watchlist" }));
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("link", { name: "View Deal" }).href).toBe(URL);
     fireEvent.click(screen.getByRole("button", { name: /Show card front/i }));

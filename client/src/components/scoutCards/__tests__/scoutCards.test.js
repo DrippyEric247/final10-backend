@@ -77,16 +77,29 @@ describe("ScoutDealCard", () => {
     const onSave = jest.fn();
     const { rerender } = render(<ScoutDealCard intelligence={liveIntel()} liveListing onSave={onSave} />);
     fireEvent.click(screen.getByRole("button", { name: /Tap to reveal stats/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Watchlist" }));
     expect(onSave).toHaveBeenCalledTimes(1);
     rerender(<ScoutDealCard intelligence={liveIntel()} liveListing />);
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add to Watchlist" })).toBeNull();
   });
 
   test("auction without timing data does not claim it ended", () => {
     const intel = liveIntel({ isAuction: true, secondsRemaining: null });
     render(<ScoutDealCard intelligence={intel} liveListing />);
     expect(screen.queryByText(/Auction ended/i)).toBeNull();
+  });
+
+  test("scrolling the front details does not flip the card", () => {
+    render(<ScoutDealCard intelligence={liveIntel({
+      category: "Shoes",
+      localizedAspects: [{ name: "Shoe Size", value: "10" }],
+      shortDescription: "A long listing note that belongs in the scroll area.",
+    })} liveListing />);
+    const details = screen.getByLabelText("Listing details");
+    expect(details.textContent).toMatch(/Shoe size/);
+    expect(details.textContent).toMatch(/Not specified/);
+    fireEvent.wheel(details);
+    expect(screen.queryByRole("link", { name: "View Deal" })).toBeNull();
   });
 
   test("auction countdown uses live seconds", () => {
@@ -148,10 +161,10 @@ describe("Scout discovery regression checks", () => {
 
   test("Open All is immediate and does not remount an opened, flipped card", () => {
     render(<ScoutDealDiscoveryResults entries={[entry, entry]} />);
-    fireEvent.click(screen.getByRole("button", { name: "Open all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reveal All" }));
     fireEvent.click(screen.getByRole("button", { name: /Tap to reveal stats/i }));
     const link = screen.getByRole("link", { name: "View Deal" });
-    fireEvent.click(screen.getByRole("button", { name: "Open all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reveal All" }));
     expect(screen.getByRole("link", { name: "View Deal" })).toBe(link);
   });
 
@@ -160,10 +173,10 @@ describe("Scout discovery regression checks", () => {
     render(<ScoutDealDiscoveryResults entries={[entry]} onSave={save} skipAnimation />);
     fireEvent.click(screen.getByRole("button", { name: /Tear open/i }));
     fireEvent.click(screen.getByRole("button", { name: /Tap to reveal stats/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Saved" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Add to Watchlist" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add to Watchlist" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Add to Watchlist" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "On Watchlist" })).toBeTruthy());
     expect(save).toHaveBeenCalledTimes(2);
   });
 
