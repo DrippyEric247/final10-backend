@@ -31,6 +31,11 @@ describe('CORS middleware', () => {
     expect(resolveCorsOrigin('https://www.final10.app')).toBe('https://www.final10.app');
   });
 
+  it('allows the EyeSpySavvy production origins', () => {
+    expect(isOriginAllowed('https://eyespysavvy.app')).toBe(true);
+    expect(isOriginAllowed('https://www.eyespysavvy.app')).toBe(true);
+  });
+
   it('allows localhost on any dev port', () => {
     expect(isLocalDevOrigin('http://localhost:3000')).toBe(true);
     expect(isLocalDevOrigin('http://127.0.0.1:5173')).toBe(true);

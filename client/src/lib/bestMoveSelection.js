@@ -17,6 +17,13 @@ import {
   detectBuyerProtectionVertical,
   isBuyerProtectionSensitiveVertical,
 } from '@savvy/core/intelligence';
+import { acquisitionFromListing } from './scoutIntelligence/couponAcquisition';
+import {
+  NO_RESELL_MESSAGE as NO_RESELL_OPPORTUNITY_MESSAGE,
+  scoreResellOpportunity,
+} from './scoutIntelligence/resellIntelligence';
+
+export { NO_RESELL_OPPORTUNITY_MESSAGE };
 
 export const NO_SUITABLE_BEST_MOVE_MESSAGE =
   'No suitable Best Move matches this search yet.';
@@ -174,6 +181,10 @@ function listingPrice(item) {
   return null;
 }
 
+export function trueAcquisitionBreakdown(item, options = {}) {
+  return acquisitionFromListing(item, options);
+}
+
 export function totalPurchaseCost(item) {
   const price = listingPrice(item);
   if (price == null) return null;
@@ -181,11 +192,25 @@ export function totalPurchaseCost(item) {
   const rawShipping = Number(item?.shippingCost);
   const shippingKnown = free || (Number.isFinite(rawShipping) && rawShipping >= 0);
   const shipping = !shippingKnown ? null : free ? 0 : rawShipping;
+  const listTotal = shipping == null ? price : price + shipping;
+  const couponAdjusted = acquisitionFromListing(item);
+  const couponTotal =
+    couponAdjusted.acquisitionBeforeTax ??
+    couponAdjusted.acquisitionTotal ??
+    null;
+  const useCoupon =
+    couponAdjusted.coupon &&
+    (couponAdjusted.applied || couponAdjusted.itemDiscount > 0) &&
+    couponTotal != null &&
+    shippingKnown;
   return {
     price,
     shipping,
-    total: shipping == null ? price : price + shipping,
+    total: useCoupon ? couponTotal : listTotal,
+    listTotal,
     shippingKnown,
+    coupon: couponAdjusted.coupon ? couponAdjusted : null,
+    couponApplied: Boolean(useCoupon && couponAdjusted.applied),
   };
 }
 
@@ -648,6 +673,55 @@ function withRecommendationSlot(selection, emptyMessage) {
 }
 
 export function selectDualBestMoves(items, context = {}) {
+  const triple = selectTripleBestMoves(items, context);
+  return { auction: triple.auction, buyNow: triple.buyNow };
+}
+
+function withResellSlot(items, context = {}) {
+  const scored = (Array.isArray(items) ? items : [])
+    .map((item) => {
+      const relevance = assessListingRelevance(item, context);
+      if (!relevance.eligible) return null;
+      const resell = scoreResellOpportunity(item, context);
+      if (!resell.qualifying) return null;
+      const move = scoreBestMoveListing(item, context);
+      if (move.risky || !isBestMoveDisplayable(item, { requireTrust: true, log: false })) return null;
+      return { item, resell, move };
+    })
+    .filter(Boolean)
+    .sort(
+      (a, b) =>
+        b.resell.score - a.resell.score ||
+        (b.resell.estimatedRoiPercent || 0) - (a.resell.estimatedRoiPercent || 0) ||
+        (b.move.score || 0) - (a.move.score || 0)
+    );
+
+  const row = scored[0];
+  if (!row) {
+    return {
+      qualifying: false,
+      row: null,
+      item: null,
+      emptyMessage: NO_RESELL_OPPORTUNITY_MESSAGE,
+    };
+  }
+  const profit = Math.round(row.resell.estimatedNetProfit || 0);
+  const roi = Math.round(row.resell.estimatedRoiPercent || 0);
+  return {
+    qualifying: true,
+    row: row.move,
+    item: row.item,
+    score: row.resell.score,
+    estimatedNetProfit: row.resell.estimatedNetProfit,
+    estimatedRoiPercent: row.resell.estimatedRoiPercent,
+    evidenceConfidence: row.resell.evidenceConfidence,
+    flip: row.resell.flip,
+    reason: `Best Resell Opportunity: about $${profit.toLocaleString('en-US')} estimated net profit at ~${roi}% ROI (coupon-adjusted acquisition when available; not guaranteed).`,
+    emptyMessage: '',
+  };
+}
+
+export function selectTripleBestMoves(items, context = {}) {
   const list = Array.isArray(items) ? items : [];
   const auctions = [];
   const buyNows = [];
@@ -659,5 +733,6 @@ export function selectDualBestMoves(items, context = {}) {
   return {
     auction: withRecommendationSlot(selectBestMove(auctions, context), NO_QUALIFYING_AUCTION_MESSAGE),
     buyNow: withRecommendationSlot(selectBestMove(buyNows, context), NO_QUALIFYING_BUY_NOW_MESSAGE),
+    resell: withResellSlot(list, context),
   };
 }

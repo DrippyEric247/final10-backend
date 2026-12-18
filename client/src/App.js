@@ -134,8 +134,9 @@ import ScoutFlightGame from './pages/ScoutFlightGame';
 import ScoutFlightHallOfChampions from './pages/ScoutFlightHallOfChampions';
 import Final10Slogan from './components/branding/Final10Slogan';
 import NotFound from './pages/NotFound';
+import TripEssentialsPage from './pages/TripEssentialsPage';
 import UniverseDemoPage from './universeDemo/UniverseDemoPage';
-import ScoutCardsPrototypePage from "./pages/ScoutCardsPrototypePage";
+import ScoutCardsPrototypePage from './pages/ScoutCardsPrototypePage';
 import UniverseDemoReportPage from './universeDemo/UniverseDemoReportPage';
 import './styles/SavvyScoutMissions.css';
 import './styles/final10Branding.css';
@@ -181,6 +182,7 @@ const ONBOARDING_EXEMPT_PREFIXES = [
   "/support",
   "/c/",
   "/watch/",
+  "/trip-essentials",
   "/savvy-universe",
   "/scout-cards-prototype",
 ];
@@ -399,6 +401,7 @@ export default function App() {
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/auth/social" element={<SocialAuthCallback />} />
+          <Route path="/trip-essentials" element={<TripEssentialsPage />} />
           <Route path="/savvy-universe" element={<UniverseDemoPage />} />
           <Route path="/scout-cards-prototype" element={<ScoutCardsPrototypePage />} />
           <Route path="/deal/:dealId" element={<DealDetail />} />

@@ -18,6 +18,8 @@ const FINAL10_PRODUCTION_ORIGINS = Object.freeze([
 const SAVVYTRIP_PRODUCTION_ORIGINS = Object.freeze([
   'https://savvytrip.app',
   'https://www.savvytrip.app',
+  'https://eyespysavvy.app',
+  'https://www.eyespysavvy.app',
   'https://savvytrip-mi44shntm-drippyeric247s-projects.vercel.app',
 ]);
 
