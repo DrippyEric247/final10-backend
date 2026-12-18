@@ -81,6 +81,8 @@ describe('search relevance parity', () => {
       item('Heated Vest Battery Power Bank'),
       item('Gucci Embroidered Patch Sew On Jacket'),
       item('Lalaloopsy Clothing Outfits Party Dress'),
+      item('DIY Iron On Denim Fabric Patches Jeans Repair Kit'),
+      item('JNCO Jeans Vintage Print Ad Poster'),
       item('Ariat Work Pants'),
     ], 'clothing').items.map((row) => row.title)).toEqual([
       'Hanes Men Crew neck T-Shirt',
