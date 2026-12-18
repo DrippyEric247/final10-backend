@@ -77,6 +77,25 @@ router.use(optionalUserAuth);
 
 // Old search endpoint removed - using the improved one below
 
+function toEbayAspectFilter(categoryId, raw) {
+  if (!/^\d+$/.test(String(categoryId || ''))) return '';
+  return String(raw || '')
+    .split('|')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .slice(0, 6)
+    .map((part) => {
+      const splitAt = part.indexOf(':');
+      if (splitAt < 1) return '';
+      const name = part.slice(0, splitAt).replace(/[^A-Za-z0-9 ./-]/g, '').trim();
+      const value = part.slice(splitAt + 1).replace(/[{}|,]/g, '').trim();
+      if (!name || !value) return '';
+      return `${categoryId}:${name}:{${value}}`;
+    })
+    .filter(Boolean)
+    .join(',');
+}
+
 function pickFinal10Items(items) {
   return items.filter(
     (item) =>
@@ -98,6 +117,7 @@ async function loadEbayBrowseSearch(req, {
   maxPrice,
   conditionIds,
   endingSoonOnly,
+  aspectFilter,
 }) {
   const params = {
     q: searchQuery,
@@ -121,6 +141,8 @@ async function loadEbayBrowseSearch(req, {
     .filter((x) => /^\d+$/.test(x));
   if (conditionList.length) filterParts.push(`conditionIds:{${conditionList.join('|')}}`);
   if (filterParts.length) params.filter = filterParts.join(',');
+  const aspect = toEbayAspectFilter(cat, aspectFilter);
+  if (aspect) params.aspect_filter = aspect;
 
   let data;
   let liveExternal = false;
@@ -172,6 +194,34 @@ async function loadEbayBrowseSearch(req, {
   return data;
 }
 
+router.get('/browse/aspects', async (req, res) => {
+  const categoryId = String(req.query.categoryId || '').trim();
+  if (!/^\d+$/.test(categoryId)) {
+    return res.status(400).json({ source: 'unavailable', aspects: [] });
+  }
+  try {
+    const token = await getEbayAppToken();
+    const fetchImpl = require('node-fetch');
+    const fetch = fetchImpl.default || fetchImpl;
+    const response = await fetch(
+      `https://api.ebay.com/commerce/taxonomy/v1/category_tree/0/get_item_aspects_for_category?category_id=${categoryId}`,
+      { headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'en-US' } }
+    );
+    if (!response.ok) return res.json({ source: 'unavailable', aspects: [] });
+    const body = await response.json();
+    const aspects = (Array.isArray(body.aspects) ? body.aspects : []).slice(0, 16).map((aspect) => ({
+      name: aspect.localizedAspectName,
+      values: (Array.isArray(aspect.aspectValues) ? aspect.aspectValues : [])
+        .slice(0, 40)
+        .map((row) => row.localizedValue)
+        .filter(Boolean),
+    })).filter((aspect) => aspect.name && aspect.values.length);
+    return res.json({ source: 'ebay_taxonomy', aspects });
+  } catch (error) {
+    return res.json({ source: 'unavailable', aspects: [] });
+  }
+});
+
 // GET /api/ebay/search?q=...
 router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebaySearchQuery, 'query'), async (req, res) => {
   let cacheRowKey = '';
@@ -192,6 +242,7 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       conditionIds = '',
       listingMode: listingModeRaw = 'mixed',
       endingSoonOnly: endingSoonOnlyRaw = 'false',
+      aspectFilter = '',
     } = req.query;
 
     const rawQ = String(q || keywords || '').trim();
@@ -225,6 +276,7 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       String(maxPrice || ''),
       String(conditionIds || ''),
       endingSoonOnly ? '1' : '0',
+      String(aspectFilter || ''),
     ]);
 
     const data = await loadEbayBrowseSearch(req, {
@@ -238,6 +290,7 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       maxPrice,
       conditionIds,
       endingSoonOnly,
+      aspectFilter,
     });
 
     let items = (data.itemSummaries || []).map(normalizeEbayItemSummary).slice(0, limit);

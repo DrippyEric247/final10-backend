@@ -84,100 +84,10 @@ import {
   writeBuyerProtectionFilterMode,
 } from '../lib/buyerProtectionPrefs';
 import '../styles/QuickSnipesCommandCenter.css';
+import CustomizeYourHunt, { emptySelections } from '../components/deals/CustomizeYourHunt';
 
 /** Survives React Strict Mode remounts so `?q=` hydration does not double-consume boosts. */
 let __localDealsLastInitUrlKey = null;
-
-/**
- * Hunt tiles: `title` + `preview` are display-only; `query` is the only string sent to search.
- * Tile launches intentionally do not set the category filter — search runs all categories.
- */
-const HUNT_CATEGORIES = [
-  {
-    id: 'sneakers',
-    title: 'Live Preview Sneakers',
-    preview: 'Jordan dunk sneaker lot',
-    query: 'sneakers',
-    loadingLine: 'Scanning sneaker lane...',
-  },
-  {
-    id: 'gaming',
-    title: 'Live Preview Gaming',
-    preview: 'rtx ps5 xbox bundle',
-    query: 'gaming',
-    loadingLine: 'Launching gaming hunt...',
-  },
-  {
-    id: 'watches',
-    title: 'Live Preview Watches',
-    preview: 'rolex omega seiko deal',
-    query: 'watches',
-    loadingLine: 'Scanning watch lane...',
-  },
-  {
-    id: 'luxury',
-    title: 'Live Preview Luxury',
-    preview: 'designer bag auth',
-    query: 'luxury fashion',
-    loadingLine: 'Opening luxury lane...',
-  },
-  {
-    id: 'pc-builds',
-    title: 'Live Preview PC Builds',
-    preview: 'gpu cpu motherboard combo',
-    query: 'pc parts',
-    loadingLine: 'Targeting PC parts lane...',
-  },
-  {
-    id: 'bmw-parts',
-    title: 'Live Preview BMW Parts',
-    preview: 'bmw m3 e60 m5 parts',
-    query: 'bmw parts',
-    loadingLine: 'Rolling into BMW parts...',
-  },
-  {
-    id: 'audio',
-    title: 'Live Preview Audio',
-    preview: 'studio monitors audio interface',
-    query: 'audio gear',
-    loadingLine: 'Tuning audio hunt...',
-  },
-  {
-    id: 'cameras',
-    title: 'Live Preview Cameras',
-    preview: 'sony canon fuji lens lot',
-    query: 'cameras',
-    loadingLine: 'Scanning camera lane...',
-  },
-  {
-    id: 'fashion',
-    title: 'Live Preview Fashion',
-    preview: 'vintage jacket archive',
-    query: 'fashion',
-    loadingLine: 'Striking fashion lane...',
-  },
-  {
-    id: 'collectibles',
-    title: 'Live Preview Collectibles',
-    preview: 'pokemon graded card lot',
-    query: 'collectibles',
-    loadingLine: 'Hunting collectibles...',
-  },
-  {
-    id: 'home-tech',
-    title: 'Live Preview Home Tech',
-    preview: 'smart home thermostat lot',
-    query: 'smart home',
-    loadingLine: 'Scanning home tech...',
-  },
-  {
-    id: 'random-finds',
-    title: 'Live Preview Random Finds',
-    preview: 'bulk liquidation mystery lot',
-    query: 'liquidation lot',
-    loadingLine: 'Sweeping random finds...',
-  },
-];
 
 const WHEEL_SUGGESTIONS = [
   'Vintage Pokemon',
@@ -212,6 +122,9 @@ const LocalDeals = () => {
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [mode, setMode] = useState(() => readPersistedSearchMode());
+  const [openHuntId, setOpenHuntId] = useState('');
+  const [huntSelections, setHuntSelections] = useState(() => emptySelections());
+  const [huntConstraints, setHuntConstraints] = useState(null);
   const [buyerProtectionMode, setBuyerProtectionMode] = useState(() =>
     initialBuyerProtectionMode({ query: '', category: '' })
   );
@@ -332,7 +245,8 @@ const LocalDeals = () => {
   };
 
   const executeSearch = (raw, opts = {}) => {
-    const { preserveCategory = true, loadingMessage = null, source = 'search_bar' } = opts;
+    const { preserveCategory = true, loadingMessage = null, source = 'search_bar', keepConstraints = false } = opts;
+    if (!keepConstraints) setHuntConstraints(null);
     const q = String(raw || '').trim();
     if (!q) return;
     if (mode === 'best_move') {
@@ -445,9 +359,13 @@ const LocalDeals = () => {
   const listings = useEbayListings({
     enabled: Boolean(query || categoryId),
     query,
-    categoryId,
+    categoryId: huntConstraints?.categoryId || '',
     listingMode,
     limit: LISTING_PAGE_SIZE,
+    minPrice: huntConstraints?.minPrice || '',
+    maxPrice: huntConstraints?.maxPrice || '',
+    conditionIds: huntConstraints?.conditionIds || '',
+    aspectFilter: huntConstraints?.aspectFilter || '',
     offset: 0,
     buyerProtectionMode:
       buyerProtectionActive && buyerProtectionMode === BUYER_PROTECTION_FILTER_MODES.PROTECTED_PICKS
@@ -461,7 +379,7 @@ const LocalDeals = () => {
     setLoadMoreError('');
     setLoadingMore(false);
     loadingMoreRef.current = false;
-  }, [query, categoryId, listingMode]);
+  }, [query, categoryId, listingMode, huntConstraints]);
 
   useEffect(() => {
     if (extraItems.length) return;
@@ -613,10 +531,14 @@ const LocalDeals = () => {
     try {
       const data = await ebayService.searchItems({
         q: query || undefined,
-        categoryId: categoryId || undefined,
+        categoryId: huntConstraints?.categoryId || undefined,
         listingMode,
         limit: LISTING_PAGE_SIZE,
         offset,
+        ...(huntConstraints?.minPrice ? { minPrice: huntConstraints.minPrice } : {}),
+        ...(huntConstraints?.maxPrice ? { maxPrice: huntConstraints.maxPrice } : {}),
+        ...(huntConstraints?.conditionIds ? { conditionIds: huntConstraints.conditionIds } : {}),
+        ...(huntConstraints?.aspectFilter ? { aspectFilter: huntConstraints.aspectFilter } : {}),
       });
       const incoming = data?.normalizedItems || data?.items || [];
       setExtraItems((prev) => {
@@ -633,7 +555,7 @@ const LocalDeals = () => {
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [hasNextPage, query, categoryId, pageOffset, listingMode, listings.data]);
+  }, [hasNextPage, query, categoryId, pageOffset, listingMode, listings.data, huntConstraints]);
 
   const localBestMove = useMemo(() => {
     if (mode !== 'best_move') return null;
@@ -846,6 +768,16 @@ const LocalDeals = () => {
     ? sellerTrustEvidenceSummary(buildSellerTrustEvidence(heroItem))
     : 'Seller —';
 
+  const launchCustomHunt = (built, category) => {
+    setHuntConstraints(built);
+    executeSearch(built.q, {
+      preserveCategory: true,
+      keepConstraints: true,
+      loadingMessage: category.loadingLine,
+      source: built.browseAll ? 'customize_hunt_browse_all' : 'customize_hunt',
+    });
+  };
+
   const runHunt = (raw, source = 'hunt', opts = {}) => {
     const q = String(raw || '').trim();
     if (!q) return;
@@ -978,30 +910,22 @@ const LocalDeals = () => {
         </section>
         ) : null}
 
-        <section className="qscc-glass rounded-2xl p-5 sm:p-6">
-          <h3 className="text-2xl font-black text-white mb-4">🎯 What are you hunting today?</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
-            {HUNT_CATEGORIES.map((cat) => (
-              <motion.button
-                key={cat.id}
-                type="button"
-                aria-label={`${cat.title}. ${cat.preview}. Launch hunt for ${cat.query}.`}
-                className="qscc-category qscc-category-launchpad rounded-2xl p-4 text-left"
-                whileTap={{ scale: 0.985 }}
-                onClick={() =>
-                  runHunt(cat.query, 'category_bubble', {
-                    ebayCategoryId: '',
-                    loadingMessage: cat.loadingLine,
-                  })
-                }
-              >
-                <div className="qscc-category-title font-extrabold leading-snug">{cat.title}</div>
-                <div className="qscc-category-preview text-xs mt-2 leading-relaxed">{cat.preview}</div>
-                <div className="qscc-category-launch-hint">Launch hunt</div>
-              </motion.button>
-            ))}
-          </div>
-        </section>
+        <CustomizeYourHunt
+          mode={mode}
+          onModeChange={handleSearchModeChange}
+          selections={huntSelections}
+          onSelectionsChange={setHuntSelections}
+          openCategoryId={openHuntId}
+          onOpenCategory={(id) => {
+            setOpenHuntId(id);
+            setHuntSelections((prev) => ({
+              minPrice: prev.minPrice || '',
+              maxPrice: prev.maxPrice || '',
+              conditionIds: prev.conditionIds || '',
+            }));
+          }}
+          onHunt={launchCustomHunt}
+        />
 
         <section ref={lanesRef} className="space-y-4">
           {hasSearchContext && buyerProtectionActive ? (
