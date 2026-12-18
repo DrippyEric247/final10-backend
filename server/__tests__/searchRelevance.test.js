@@ -77,6 +77,8 @@ describe('search relevance parity', () => {
       item('Microfiber Cleaning Cloth'),
       item('18 inch Doll Clothes Dress', 'Doll Clothing'),
       item('Clothing Moth Traps 8 Pack'),
+      item('Underwear Washing Machine Mini Socks'),
+      item('Heated Vest Battery Power Bank'),
       item('Ariat Work Pants'),
     ], 'clothing').items.map((row) => row.title)).toEqual([
       'Hanes Men Crew neck T-Shirt',
