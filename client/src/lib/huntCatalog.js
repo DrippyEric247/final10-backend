@@ -121,7 +121,7 @@ const HUNT_CATEGORY_SOURCE = Object.freeze([
     title: 'Live Preview Gaming',
     preview: 'rtx ps5 xbox bundle',
     browseQuery: 'gaming console',
-    ebayCategoryId: '139973',
+    ebayCategoryId: '139971',
     loadingLine: 'Launching gaming hunt...',
     fields: [
       selectField('brand', 'Brand', ['Sony', 'Microsoft', 'Nintendo'], { aspectName: 'Brand' }),

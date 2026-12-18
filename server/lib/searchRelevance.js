@@ -13,7 +13,12 @@ const PROFILES = [
   {
     id: 'clothing',
     test: (query) => /\b(clothing|apparel|shirts?|hoodies?|jackets?|jeans|tees?\b)\b/i.test(query) && !FOOTWEAR.test(query),
-    passthrough: true,
+    categoryId: '',
+    core: /\b(t-?shirts?|tees?\b|hoodies?|jackets?|jeans|pants|trousers|dresses?|socks?|sweaters?|sweatshirts?|coats?|skirts?|shorts|blouses?|polos?|cardigans?|vests?|apparel|clothing|leggings?|denim|camisoles?|outerwear|shirts?)\b/i,
+    coreCategory: /clothing|apparel|shirt|hoodie|jacket|jean|pant|dress|sweater/i,
+    drop: /\b(dolls?|barbie|american girl|18\s*inch|porch goose|microfiber|towels?|cleaning cloth|polishing cloth|stickers?|decals?|appliques?|garment racks?|clothes organizers?|liquid dye|fabric dye|nikwax|waterproofer|remnants?|incontinence|ironing)\b/i,
+    dropUnlessQuery: /\b(doll|towel|sticker|decal|dye|rack)\b/i,
+    reason: 'unrelated_to_clothing',
   },
   {
     id: 'footwear',
@@ -38,7 +43,7 @@ const PROFILES = [
   {
     id: 'console',
     test: (query) => /\b(ps5|playstation\s*5|ps4|playstation\s*4|xbox series\s*[xs]|nintendo switch)\b/i.test(query),
-    categoryId: '139973',
+    categoryId: '139971',
     core: /\b(console|playstation|ps5|ps4|xbox|switch|disc|disk|digital edition|bundle)\b/i,
     coreCategory: /\bconsoles?\b/i,
     drop: /\b(skin|sticker|case|cover|cable|charger|dock|stand|headset|controller|faceplate|shell)\b/i,
@@ -85,11 +90,23 @@ function isRelevantListing(item, query, profile) {
   if (profile.id === 'footwear' && !askedForDrop && !inProductCategory && !profile.core.test(title)) {
     return { relevant: false, reason: profile.reason };
   }
+  if (profile.id === 'clothing' && !askedForDrop && !inProductCategory && !profile.core.test(title)) {
+    return { relevant: false, reason: profile.reason };
+  }
   if (profile.id === 'console' && !askedForDrop && !inProductCategory && !/\b(console|digital edition|disc edition|cfi-?\d{4})\b/i.test(title)) {
     return { relevant: false, reason: profile.reason };
   }
-  if (profile.id === 'gpu' && !askedForDrop && !inProductCategory && !/\b(graphics card|video card|24\s*gb|gddr6x)\b/i.test(title)) {
+  if (profile.id === 'watch' && /\bmovement\b/i.test(title) && !/\bwatch/i.test(title)) {
     return { relevant: false, reason: profile.reason };
+  }
+  if (profile.id === 'gpu') {
+    const chip = String(query || '').match(/\b(?:rtx|rx|geforce)\s*(\d{3,4})\b/i);
+    if (chip && !new RegExp(`\\b${chip[1]}\\b`, 'i').test(title)) {
+      return { relevant: false, reason: 'different_gpu_model' };
+    }
+    if (!askedForDrop && !inProductCategory && !/\b(graphics card|video card|24\s*gb|gddr6x)\b/i.test(title)) {
+      return { relevant: false, reason: profile.reason };
+    }
   }
   return { relevant: true, reason: '' };
 }
@@ -125,7 +142,9 @@ function preferredCategoryForQuery(query, explicitCategoryId) {
   const explicit = String(explicitCategoryId || '').trim();
   if (/^\d+$/.test(explicit)) return explicit;
   const profile = matchSearchProfile(query);
-  return profile?.categoryId || explicit;
+  if (!profile?.categoryId) return explicit;
+  if (profile.dropUnlessQuery && profile.dropUnlessQuery.test(String(query || ''))) return explicit;
+  return profile.categoryId;
 }
 
 module.exports = {

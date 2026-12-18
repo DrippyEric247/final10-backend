@@ -280,6 +280,7 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       String(conditionIds || ''),
       endingSoonOnly ? '1' : '0',
       String(aspectFilter || ''),
+      'rel-v2',
     ]);
 
     const data = await loadEbayBrowseSearch(req, {
@@ -305,47 +306,47 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
     }
 
     let relevance = applySearchRelevance(items, searchQuery);
-    if (
-      relevance.profile &&
-      relevance.removed.length &&
-      relevance.items.length < limit &&
-      !data.mock &&
-      offset === 0
-    ) {
-      try {
-        const more = await loadEbayBrowseSearch(req, {
-          searchQuery,
-          limit,
-          offset: limit,
-          sortOrder: finalSort,
-          listingMode,
-          categoryId: catRaw,
-          minPrice,
-          maxPrice,
-          conditionIds,
-          endingSoonOnly,
-          aspectFilter,
-        });
-        let moreItems = (more.itemSummaries || []).map(normalizeEbayItemSummary);
-        if (listingMode === 'auction') moreItems = moreItems.filter((it) => it.isAuction);
-        else if (listingMode === 'buy_now') moreItems = moreItems.filter((it) => it.isBuyNow);
-        const extra = applySearchRelevance(moreItems, searchQuery);
-        const seen = new Set(relevance.items.map((it) => String(it.itemId || it.id || '')));
-        const merged = [...relevance.items];
-        for (const item of extra.items) {
-          const id = String(item.itemId || item.id || '');
-          if (id && seen.has(id)) continue;
-          if (merged.length >= limit) break;
-          if (id) seen.add(id);
-          merged.push(item);
+    if (relevance.profile && relevance.items.length < limit && !data.mock && offset === 0) {
+      const seen = new Set(relevance.items.map((it) => String(it.itemId || it.id || '')));
+      let pageOffset = limit;
+      for (let pageIndex = 0; pageIndex < 4 && relevance.items.length < limit; pageIndex += 1) {
+        try {
+          const more = await loadEbayBrowseSearch(req, {
+            searchQuery,
+            limit,
+            offset: pageOffset,
+            sortOrder: finalSort,
+            listingMode,
+            categoryId: catRaw,
+            minPrice,
+            maxPrice,
+            conditionIds,
+            endingSoonOnly,
+            aspectFilter,
+          });
+          let moreItems = (more.itemSummaries || []).map(normalizeEbayItemSummary);
+          if (listingMode === 'auction') moreItems = moreItems.filter((it) => it.isAuction);
+          else if (listingMode === 'buy_now') moreItems = moreItems.filter((it) => it.isBuyNow);
+          if (!moreItems.length) break;
+          const extra = applySearchRelevance(moreItems, searchQuery);
+          const merged = [...relevance.items];
+          for (const item of extra.items) {
+            const id = String(item.itemId || item.id || '');
+            if (id && seen.has(id)) continue;
+            if (merged.length >= limit) break;
+            if (id) seen.add(id);
+            merged.push(item);
+          }
+          relevance = {
+            ...relevance,
+            items: merged,
+            removed: [...relevance.removed, ...extra.removed],
+          };
+          pageOffset += limit;
+        } catch (error) {
+          console.warn('relevance backfill skipped', error?.message || error);
+          break;
         }
-        relevance = {
-          ...relevance,
-          items: merged,
-          removed: [...relevance.removed, ...extra.removed],
-        };
-      } catch (error) {
-        console.warn('relevance backfill skipped', error?.message || error);
       }
     }
     items = relevance.items;
@@ -416,6 +417,7 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       listingMode,
       relevance: {
         profile: relevance.profile,
+        categoryId: catRaw || null,
         kept: items.length,
         removedCount: relevance.removed.length,
         removed: relevance.removed.slice(0, 20),
@@ -544,7 +546,7 @@ router.get('/final10', marketplaceScanRouteGate, validateRequest(ebaySchemas.eba
     } = req.query;
 
     const rawQ = String(q || keywords || '').trim();
-    const catRaw = String(categoryId || '').trim();
+    const catRaw = preferredCategoryForQuery(rawQ, categoryId);
     let searchQuery = rawQ || 'electronics';
     if (catRaw && !/^\d+$/.test(catRaw)) {
       const mapped = EBAY_CATEGORY_SLUG_KEYWORDS[catRaw.toLowerCase()];
@@ -577,7 +579,10 @@ router.get('/final10', marketplaceScanRouteGate, validateRequest(ebaySchemas.eba
       endingSoonOnly: false,
     });
 
-    let items = (data.itemSummaries || []).map(normalizeEbayItemSummary).slice(0, poolLimit);
+    let items = applySearchRelevance(
+      (data.itemSummaries || []).map(normalizeEbayItemSummary).slice(0, poolLimit),
+      searchQuery
+    ).items;
     let final10Items = pickFinal10Items(items).slice(0, outLimit);
 
     recordLiveScanSuccess(req, {

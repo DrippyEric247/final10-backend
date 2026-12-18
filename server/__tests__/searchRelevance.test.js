@@ -49,6 +49,20 @@ describe('search relevance parity', () => {
       item('Sony PlayStation 5 Disc Console'),
       item('Grand Theft Auto 6 PS5'),
     ], 'PS5').items).toHaveLength(1);
+
+    expect(applySearchRelevance([
+      item('MSI GeForce RTX 4090 24GB Graphics Card', 'Graphics/Video Cards'),
+      item('GIGABYTE GeForce RTX 4080 SUPER 16GB Graphics Card', 'Graphics/Video Cards'),
+    ], 'RTX 4090').items.map((row) => row.title)).toEqual([
+      'MSI GeForce RTX 4090 24GB Graphics Card',
+    ]);
+
+    expect(applySearchRelevance([
+      item('Rolex Submariner 14060 Black Dial', 'Wristwatches'),
+      item('ROLEX CELLINI MOVEMENT, DIAL AND SIGNED GOLD CROWN'),
+    ], 'Rolex').items.map((row) => row.title)).toEqual([
+      'Rolex Submariner 14060 Black Dial',
+    ]);
   });
 
   test('clothing and a brand-only Nike search are not forced into sneakers', () => {
@@ -57,6 +71,11 @@ describe('search relevance parity', () => {
       item('Carhartt jacket', 'Coats and Jackets'),
     ];
     expect(applySearchRelevance(shirts, 'clothing').items).toHaveLength(2);
+    expect(applySearchRelevance([
+      item('Hanes Men Crew neck T-Shirt'),
+      item('Microfiber Cleaning Cloth'),
+      item('18 inch Doll Clothes Dress'),
+    ], 'clothing').items.map((row) => row.title)).toEqual(['Hanes Men Crew neck T-Shirt']);
     expect(applySearchRelevance(shirts, 'Nike').items).toHaveLength(2);
   });
 
@@ -68,6 +87,8 @@ describe('search relevance parity', () => {
     expect(cable.items.map((row) => row.title)).toContain('PS5 HDMI cable');
     expect(preferredCategoryForQuery('RTX 4090', '')).toBe('27386');
     expect(preferredCategoryForQuery('RTX 4090', '175673')).toBe('175673');
+    expect(preferredCategoryForQuery('PS5', '')).toBe('139971');
+    expect(preferredCategoryForQuery('PS5 cable', '')).toBe('');
     expect(preferredCategoryForQuery('sneakers', '')).toBe('');
   });
 });
