@@ -53,6 +53,7 @@ describe('search relevance parity', () => {
     expect(applySearchRelevance([
       item('MSI GeForce RTX 4090 24GB Graphics Card', 'Graphics/Video Cards'),
       item('GIGABYTE GeForce RTX 4080 SUPER 16GB Graphics Card', 'Graphics/Video Cards'),
+      item('PNY RTX 4090 No Core FOR PARTS', 'Graphics/Video Cards'),
     ], 'RTX 4090').items.map((row) => row.title)).toEqual([
       'MSI GeForce RTX 4090 24GB Graphics Card',
     ]);
@@ -74,8 +75,13 @@ describe('search relevance parity', () => {
     expect(applySearchRelevance([
       item('Hanes Men Crew neck T-Shirt'),
       item('Microfiber Cleaning Cloth'),
-      item('18 inch Doll Clothes Dress'),
-    ], 'clothing').items.map((row) => row.title)).toEqual(['Hanes Men Crew neck T-Shirt']);
+      item('18 inch Doll Clothes Dress', 'Doll Clothing'),
+      item('Clothing Moth Traps 8 Pack'),
+      item('Ariat Work Pants'),
+    ], 'clothing').items.map((row) => row.title)).toEqual([
+      'Hanes Men Crew neck T-Shirt',
+      'Ariat Work Pants',
+    ]);
     expect(applySearchRelevance(shirts, 'Nike').items).toHaveLength(2);
   });
 

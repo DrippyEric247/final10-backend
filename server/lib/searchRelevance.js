@@ -14,9 +14,9 @@ const PROFILES = [
     id: 'clothing',
     test: (query) => /\b(clothing|apparel|shirts?|hoodies?|jackets?|jeans|tees?\b)\b/i.test(query) && !FOOTWEAR.test(query),
     categoryId: '',
-    core: /\b(t-?shirts?|tees?\b|hoodies?|jackets?|jeans|pants|trousers|dresses?|socks?|sweaters?|sweatshirts?|coats?|skirts?|shorts|blouses?|polos?|cardigans?|vests?|apparel|clothing|leggings?|denim|camisoles?|outerwear|shirts?)\b/i,
-    coreCategory: /clothing|apparel|shirt|hoodie|jacket|jean|pant|dress|sweater/i,
-    drop: /\b(dolls?|barbie|american girl|18\s*inch|porch goose|microfiber|towels?|cleaning cloth|polishing cloth|stickers?|decals?|appliques?|garment racks?|clothes organizers?|liquid dye|fabric dye|nikwax|waterproofer|remnants?|incontinence|ironing)\b/i,
+    core: /\b(t-?shirts?|tees?\b|hoodies?|jackets?|jeans|pants|trousers|chinos|dresses?|gowns?|socks?|sweaters?|sweatshirts?|coats?|blazers?|suits?|skirts?|shorts|blouses?|polos?|cardigans?|vests?|leggings?|denim|camisoles?|outerwear|shirts?|overalls|rompers?|cargos?)\b/i,
+    coreCategory: /\b(shirts?|hoodies?|jackets?|jeans|pants|dresses?|sweaters?|sweatshirts?)\b/i,
+    drop: /\b(dolls?|barbie|american girl|18\s*inch|porch goose|microfiber|towels?|cleaning cloth|polishing cloth|stickers?|decals?|appliques?|garment racks?|clothes organizers?|liquid dye|fabric dye|nikwax|waterproofer|remnants?|incontinence|ironing|donation bins?|drop boxes?|vacuum bags|vacuum seal|moth traps?|face masks?)\b/i,
     dropUnlessQuery: /\b(doll|towel|sticker|decal|dye|rack)\b/i,
     reason: 'unrelated_to_clothing',
   },
@@ -81,7 +81,7 @@ function isRelevantListing(item, query, profile) {
   const askedForDrop = profile.dropUnlessQuery.test(query);
   const inProductCategory = profile.coreCategory.test(category);
   const accessoryTitle = profile.drop.test(title);
-  if (!askedForDrop && accessoryTitle && !inProductCategory) {
+  if (!askedForDrop && accessoryTitle && (profile.id === 'clothing' || !inProductCategory)) {
     return { relevant: false, reason: profile.reason };
   }
   if (profile.id === 'footwear' && !askedForDrop && !inProductCategory && MERCH.test(title)) {
@@ -103,6 +103,9 @@ function isRelevantListing(item, query, profile) {
     const chip = String(query || '').match(/\b(?:rtx|rx|geforce)\s*(\d{3,4})\b/i);
     if (chip && !new RegExp(`\\b${chip[1]}\\b`, 'i').test(title)) {
       return { relevant: false, reason: 'different_gpu_model' };
+    }
+    if (chip && /\b(for parts|parts only|no core|no vram)\b/i.test(title) && !/\bparts?\b/i.test(query)) {
+      return { relevant: false, reason: profile.reason };
     }
     if (!askedForDrop && !inProductCategory && !/\b(graphics card|video card|24\s*gb|gddr6x)\b/i.test(title)) {
       return { relevant: false, reason: profile.reason };

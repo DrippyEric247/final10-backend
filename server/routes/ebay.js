@@ -280,7 +280,7 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       String(conditionIds || ''),
       endingSoonOnly ? '1' : '0',
       String(aspectFilter || ''),
-      'rel-v2',
+      'rel-v3',
     ]);
 
     const data = await loadEbayBrowseSearch(req, {
@@ -309,7 +309,7 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
     if (relevance.profile && relevance.items.length < limit && !data.mock && offset === 0) {
       const seen = new Set(relevance.items.map((it) => String(it.itemId || it.id || '')));
       let pageOffset = limit;
-      for (let pageIndex = 0; pageIndex < 4 && relevance.items.length < limit; pageIndex += 1) {
+      for (let pageIndex = 0; pageIndex < 6 && relevance.items.length < limit; pageIndex += 1) {
         try {
           const more = await loadEbayBrowseSearch(req, {
             searchQuery,
