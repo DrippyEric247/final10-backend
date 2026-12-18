@@ -2,6 +2,8 @@
  * Global BETA_MODE client helpers — synced from GET /api/config/public.
  */
 
+import { setSavvyMarketDiscoveryEnabled } from './savvyMarketDiscoveryFlag';
+
 let betaModeActive = false;
 let loggedInGetter = () => false;
 
@@ -36,4 +38,5 @@ export function hasBetaProAccess(user = null, entitlement = null) {
 export function applyBetaModeFromPublicConfig(cfg) {
   if (!cfg || typeof cfg !== 'object') return;
   setBetaModeActive(cfg.betaMode === true);
+  setSavvyMarketDiscoveryEnabled(cfg.savvyMarketDiscoveryEnabled === true);
 }

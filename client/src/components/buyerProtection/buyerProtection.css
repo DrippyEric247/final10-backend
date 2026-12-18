@@ -1,0 +1,74 @@
+.bp-filter-bar {
+  margin: 0 0 1rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.92), rgba(2, 6, 23, 0.95));
+}
+
+.bp-filter-bar__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+}
+
+.bp-filter-bar__title {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e2e8f0;
+}
+
+.bp-filter-bar__rec {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #a7f3d0;
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
+}
+
+.bp-filter-bar__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.bp-filter-bar__mode {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.35rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(100, 116, 139, 0.55);
+  background: rgba(30, 41, 59, 0.65);
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.bp-filter-bar__mode.is-active {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(8, 47, 73, 0.75);
+  color: #e0f2fe;
+}
+
+.bp-filter-bar__hint,
+.bp-filter-bar__empty {
+  margin: 0.55rem 0 0;
+  font-size: 0.68rem;
+  line-height: 1.4;
+  color: rgba(203, 213, 225, 0.92);
+}
+
+.bp-filter-bar__empty {
+  color: #fde68a;
+}
+
+@media (max-width: 480px) {
+  .bp-filter-bar__mode {
+    flex: 1 1 100%;
+    text-align: left;
+  }
+}

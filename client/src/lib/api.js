@@ -2,7 +2,7 @@ import axios from "axios";
 import { devDiagApiFailure } from "./devApiDiagnostics";
 import { parseApiError } from "./apiErrorParsing";
 import { trackEvent } from "./analytics";
-import { getApiBaseUrl } from "./runtimeApi";
+import { assertFinal10ApiOrigin, getApiBaseUrl, getApiOrigin } from "./runtimeApi";
 import {
   gatedRequest,
   markServerRateLimit,
@@ -34,8 +34,36 @@ export const api = axios.create({
 
 api.interceptors.request.use(
   (config) => {
+    const rawUrl = String(config.url || "");
+    if (/^https?:\/\//i.test(rawUrl)) {
+      const check = assertFinal10ApiOrigin(rawUrl);
+      if (!check.ok) {
+        const err = new Error(check.reason);
+        err.code = "FINAL10_API_MISCONFIGURED";
+        err.isConfigError = true;
+        return Promise.reject(err);
+      }
+    }
     const base = getApiBaseUrl();
-    if (base) config.baseURL = base;
+    if (base) {
+      const check = assertFinal10ApiOrigin(base);
+      if (!check.ok) {
+        const err = new Error(check.reason);
+        err.code = "FINAL10_API_MISCONFIGURED";
+        err.isConfigError = true;
+        return Promise.reject(err);
+      }
+      config.baseURL = base;
+    }
+    const host = String(config.baseURL || getApiOrigin() || "");
+    if (/api\.bestbuy\.com/i.test(host) || /api\.bestbuy\.com/i.test(rawUrl)) {
+      const err = new Error(
+        "Blocked direct Best Buy API call from the browser. Use /api/best-buy-integration on the Final10 server."
+      );
+      err.code = "BESTBUY_CLIENT_DIRECT_BLOCKED";
+      err.isConfigError = true;
+      return Promise.reject(err);
+    }
     return config;
   },
   (error) => Promise.reject(error)
@@ -1652,4 +1680,239 @@ export async function recordPartyEvent(partyId, payload) {
   return data;
 }
 
+// --- Savvy Watch (live stream participation rewards) ---
+
+export async function getSavvyWatchEnabled() {
+  const { data } = await api.get('/savvy-watch/enabled');
+  return data;
+}
+
+export async function getSavvyWatchLivePromo() {
+  const { data } = await api.get('/savvy-watch/live-promo');
+  return data;
+}
+
+export async function getSavvyWatchEvent(slug) {
+  const { data } = await api.get(`/savvy-watch/events/${encodeURIComponent(slug)}`);
+  return data;
+}
+
+export async function getSavvyWatchOverlay(slug) {
+  const { data } = await api.get(`/savvy-watch/events/${encodeURIComponent(slug)}/overlay`);
+  return data;
+}
+
+export async function getSavvyWatchSession(slug) {
+  const { data } = await api.get(`/savvy-watch/events/${encodeURIComponent(slug)}/session`);
+  return data;
+}
+
+export async function joinSavvyWatchEvent(slug, payload = {}) {
+  const { data } = await api.post(`/savvy-watch/events/${encodeURIComponent(slug)}/join`, payload);
+  return data;
+}
+
+export async function recordSavvyWatchQrVisit(slug, payload = {}) {
+  const { data } = await api.post(`/savvy-watch/events/${encodeURIComponent(slug)}/qr-visit`, payload);
+  return data;
+}
+
+export async function claimSavvyWatchLiveWelcomeBonus(slug, payload = {}) {
+  const { data } = await api.post(
+    `/savvy-watch/events/${encodeURIComponent(slug)}/live-welcome-bonus/claim`,
+    payload
+  );
+  return data;
+}
+
+export async function getSavvyWatchLiveWelcomeBonusStatus(slug) {
+  const { data } = await api.get(`/savvy-watch/events/${encodeURIComponent(slug)}/live-welcome-bonus/status`);
+  return data;
+}
+
+export async function savvyWatchHeartbeat(slug, payload = {}) {
+  const { data } = await api.post(`/savvy-watch/events/${encodeURIComponent(slug)}/heartbeat`, payload);
+  return data;
+}
+
+export async function claimSavvyWatchCheckpoint(slug, checkpointId) {
+  const { data } = await api.post(
+    `/savvy-watch/events/${encodeURIComponent(slug)}/checkpoints/${encodeURIComponent(checkpointId)}/claim`
+  );
+  return data;
+}
+
+export async function redeemSavvyWatchLiveCode(slug, code) {
+  const { data } = await api.post(`/savvy-watch/events/${encodeURIComponent(slug)}/live-code/redeem`, { code });
+  return data;
+}
+
+export async function getSavvyWatchHistory(limit = 20) {
+  const { data } = await api.get('/savvy-watch/history', { params: { limit } });
+  return data;
+}
+
+export async function getSavvyWatchCompetitionEntries(slug, compSlug) {
+  const { data } = await api.get(
+    `/savvy-watch/events/${encodeURIComponent(slug)}/competitions/${encodeURIComponent(compSlug)}/entries`
+  );
+  return data;
+}
+
+export async function submitSavvyWatchEntry(slug, compSlug, payload) {
+  const { data } = await api.post(
+    `/savvy-watch/events/${encodeURIComponent(slug)}/competitions/${encodeURIComponent(compSlug)}/entries`,
+    payload
+  );
+  return data;
+}
+
+export async function voteSavvyWatchEntry(slug, compSlug, entryId) {
+  const { data } = await api.post(
+    `/savvy-watch/events/${encodeURIComponent(slug)}/competitions/${encodeURIComponent(compSlug)}/vote`,
+    { entryId }
+  );
+  return data;
+}
+
+export async function listSavvyWatchAdminEvents() {
+  const { data } = await api.get('/savvy-watch/admin/events');
+  return data;
+}
+
+export async function createSavvyWatchGtaPreset(overrides = {}) {
+  const { data } = await api.post('/savvy-watch/admin/events/preset/gta-car-meet', overrides);
+  return data;
+}
+
+export async function updateSavvyWatchEventStatus(slug, status) {
+  const { data } = await api.post(`/savvy-watch/admin/events/${encodeURIComponent(slug)}/status`, { status });
+  return data;
+}
+
+export async function getSavvyWatchAdminQr(slug) {
+  const { data } = await api.get(`/savvy-watch/admin/events/${encodeURIComponent(slug)}/qr`);
+  return data;
+}
+
+export async function fetchSavvyWatchQrPngBlob(slug, { transparent = false } = {}) {
+  const { data } = await api.get(`/savvy-watch/admin/events/${encodeURIComponent(slug)}/qr.png`, {
+    params: transparent ? { transparent: '1' } : {},
+    responseType: 'blob',
+  });
+  return data;
+}
+
+export async function createSavvyWatchLiveCode(slug, payload = {}) {
+  const { data } = await api.post(`/savvy-watch/admin/events/${encodeURIComponent(slug)}/live-code`, payload);
+  return data;
+}
+
+export async function expireSavvyWatchLiveCode(liveCodeId) {
+  const { data } = await api.post(`/savvy-watch/admin/live-code/${encodeURIComponent(liveCodeId)}/expire`);
+  return data;
+}
+
+export async function updateSavvyWatchCompetitionStatus(competitionId, status) {
+  const { data } = await api.post(`/savvy-watch/admin/competitions/${encodeURIComponent(competitionId)}/status`, {
+    status,
+  });
+  return data;
+}
+
+export async function moderateSavvyWatchEntry(entryId, action, note) {
+  const { data } = await api.post(`/savvy-watch/admin/entries/${encodeURIComponent(entryId)}/moderate`, {
+    action,
+    note,
+  });
+  return data;
+}
+
+export async function setSavvyWatchHostScore(entryId, score) {
+  const { data } = await api.post(`/savvy-watch/admin/entries/${encodeURIComponent(entryId)}/host-score`, { score });
+  return data;
+}
+
+export async function lockSavvyWatchCompetition(competitionId) {
+  const { data } = await api.post(`/savvy-watch/admin/competitions/${encodeURIComponent(competitionId)}/lock`);
+  return data;
+}
+
+export async function awardSavvyWatchCompetition(competitionId) {
+  const { data } = await api.post(`/savvy-watch/admin/competitions/${encodeURIComponent(competitionId)}/award`);
+  return data;
+}
+
+// --- Savvy Predictions (free-entry live predictions) ---
+
+export async function getSavvyPredictionsEnabled() {
+  const { data } = await api.get('/savvy-predictions/enabled');
+  return data;
+}
+
+export async function getSavvyPredictions(slug) {
+  const { data } = await api.get(`/savvy-predictions/events/${encodeURIComponent(slug)}`);
+  return data;
+}
+
+export async function getSavvyPredictionsOverlay(slug) {
+  const { data } = await api.get(`/savvy-predictions/events/${encodeURIComponent(slug)}/overlay`);
+  return data;
+}
+
+export async function submitSavvyPrediction(slug, predictionId, selectedOptionId) {
+  const { data } = await api.post(
+    `/savvy-predictions/events/${encodeURIComponent(slug)}/${encodeURIComponent(predictionId)}/submit`,
+    { selectedOptionId }
+  );
+  return data;
+}
+
+export async function getSavvyPredictionsHistory(limit = 30) {
+  const { data } = await api.get('/savvy-predictions/history', { params: { limit } });
+  return data;
+}
+
+export async function getSavvyPredictionsLeaderboard(slug, limit = 20) {
+  const { data } = await api.get(`/savvy-predictions/events/${encodeURIComponent(slug)}/leaderboard`, { params: { limit } });
+  return data;
+}
+
+export async function createSavvyPrediction(slug, payload) {
+  const { data } = await api.post(`/savvy-predictions/admin/events/${encodeURIComponent(slug)}/create`, payload);
+  return data;
+}
+
+export async function updateSavvyPredictionStatus(predictionId, status) {
+  const { data } = await api.post(`/savvy-predictions/admin/predictions/${encodeURIComponent(predictionId)}/status`, { status });
+  return data;
+}
+
+export async function previewSavvyPredictionResolution(predictionId, officialResult) {
+  const { data } = await api.post(`/savvy-predictions/admin/predictions/${encodeURIComponent(predictionId)}/preview`, { officialResult });
+  return data;
+}
+
+export async function resolveSavvyPrediction(predictionId, officialResult, confirm = true) {
+  const { data } = await api.post(`/savvy-predictions/admin/predictions/${encodeURIComponent(predictionId)}/resolve`, {
+    officialResult,
+    confirm,
+  });
+  return data;
+}
+
+export async function createSavvyPredictionsDragRacePreset(slug, payload = {}) {
+  const { data } = await api.post(`/savvy-predictions/admin/events/${encodeURIComponent(slug)}/preset/drag-race`, payload);
+  return data;
+}
+
+export async function createSavvyPredictionsDriftBattlePreset(slug, payload = {}) {
+  const { data } = await api.post(`/savvy-predictions/admin/events/${encodeURIComponent(slug)}/preset/drift-battle`, payload);
+  return data;
+}
+
+export async function createSavvyPredictionsFastestRunPreset(slug, payload = {}) {
+  const { data } = await api.post(`/savvy-predictions/admin/events/${encodeURIComponent(slug)}/preset/fastest-run`, payload);
+  return data;
+}
 

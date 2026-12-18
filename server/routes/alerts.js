@@ -17,21 +17,32 @@ const { normalizeAlertKeywords } = require('../lib/alertKeywords');
 const { sendApiError } = require('../middleware/apiResponse');
 const { alertMutationLimiter } = require('../middleware/rateLimits');
 
+function optionalAlertPrice(value) {
+  if (value == null || value === '') return undefined;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return Number.NaN;
+  return n;
+}
+
 const USER_ALERT_FIELDS =
   'subscription membershipTier premiumTier isPremium premium referralCodeUsed foundingTesterProgramCompleted betaTester foundingAccess betaAccessExpiresAt subscriptionExpires membershipExpiresAt perkMachine';
+const ALERT_MATCH_LISTING_FIELDS = {
+  path: 'matches.auction',
+  select: 'title currentBid timeRemaining source url images seller bidCount',
+};
 
 // Get my alerts — server-authoritative scheduling state
 router.get('/', auth, async (req, res) => {
   const alerts = await Alert.find({ user: req.user.id })
     .sort('-updatedAt')
-    .populate({
-      path: 'matches.auction',
-      select: 'title currentBid timeRemaining source url images',
-    });
+    .populate(ALERT_MATCH_LISTING_FIELDS);
 
   const refreshed = [];
   for (const alert of alerts) {
-    refreshed.push(await refreshAlertScheduleIfNeeded(alert, req.user.id));
+    const updated = await refreshAlertScheduleIfNeeded(alert, req.user.id);
+    if (!updated) continue;
+    // Schedule refresh can return a newly queried document without the match listings.
+    refreshed.push(updated === alert ? alert : await updated.populate(ALERT_MATCH_LISTING_FIELDS));
   }
   res.json(refreshed.map(serializeAlertForClient));
 });
@@ -42,6 +53,7 @@ router.post('/', auth, alertMutationLimiter, async (req, res) => {
     const {
       name,
       keywords = [],
+      minPrice,
       maxPrice,
       minConfidence = 70,
       sources = ['ebay'],
@@ -78,10 +90,20 @@ router.post('/', auth, alertMutationLimiter, async (req, res) => {
     const tierCfg = require('../services/betaTesterService').getTierConfigForUser(user, ent);
     const activeCount = await countActiveAlerts(req.user.id);
 
+    const parsedMin = optionalAlertPrice(minPrice);
+    const parsedMax = optionalAlertPrice(maxPrice);
+    if (Number.isNaN(parsedMin) || Number.isNaN(parsedMax)) {
+      return sendApiError(res, req, 400, 'INVALID_PRICE', 'Enter a valid price, or leave it blank.');
+    }
+    if (parsedMin != null && parsedMax != null && parsedMin > parsedMax) {
+      return sendApiError(res, req, 400, 'INVALID_PRICE', 'Minimum price cannot be higher than the maximum.');
+    }
+
     const alert = await createAlertAuthoritative(req.user.id, user, ent, {
       name,
       keywords,
-      maxPrice,
+      minPrice: parsedMin,
+      maxPrice: parsedMax,
       minConfidence,
       sources,
       persona,
@@ -193,9 +215,17 @@ router.patch('/:id', auth, alertMutationLimiter, async (req, res) => {
       return sendApiError(res, req, 400, 'INVALID_PAYLOAD', 'At least one keyword is required');
     }
   }
-  if (body.maxPrice !== undefined) {
-    alert.maxPrice =
-      body.maxPrice === null || body.maxPrice === '' ? undefined : Number(body.maxPrice);
+  if (body.minPrice !== undefined || body.maxPrice !== undefined) {
+    const nextMin = body.minPrice !== undefined ? optionalAlertPrice(body.minPrice) : alert.minPrice;
+    const nextMax = body.maxPrice !== undefined ? optionalAlertPrice(body.maxPrice) : alert.maxPrice;
+    if (Number.isNaN(nextMin) || Number.isNaN(nextMax)) {
+      return sendApiError(res, req, 400, 'INVALID_PRICE', 'Enter a valid price, or leave it blank.');
+    }
+    if (nextMin != null && nextMax != null && Number(nextMin) > Number(nextMax)) {
+      return sendApiError(res, req, 400, 'INVALID_PRICE', 'Minimum price cannot be higher than the maximum.');
+    }
+    if (body.minPrice !== undefined) alert.minPrice = nextMin;
+    if (body.maxPrice !== undefined) alert.maxPrice = nextMax;
   }
   if (body.minConfidence != null) {
     const c = Number(body.minConfidence);

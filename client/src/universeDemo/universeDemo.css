@@ -1,0 +1,458 @@
+.sud {
+  --sud-gold: var(--f10-grad-1, #ffd166);
+  --sud-purple: var(--f10-grad-2, #8a2be2);
+  --sud-ink: var(--f10-text, #e6eaf2);
+  --sud-dim: var(--f10-text-dim, #9aa3b2);
+  color: var(--sud-ink);
+  padding-bottom: 5.5rem;
+}
+
+.sud-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.sud-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.sud-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sud-gold);
+}
+
+.sud-points {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 209, 102, 0.45);
+  background: rgba(255, 209, 102, 0.08);
+  font-weight: 700;
+}
+
+.sud-points small {
+  font-weight: 600;
+  color: var(--sud-dim);
+}
+
+.sud-meter {
+  height: 0.7rem;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.sud-meter span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--sud-gold), var(--sud-purple));
+  width: 0;
+  transition: width 0.7s ease;
+}
+
+.sud-split {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 0.75rem;
+}
+
+.sud-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.sud-table th,
+.sud-table td {
+  text-align: left;
+  padding: 0.4rem 0.2rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sud-table td:last-child,
+.sud-table th:last-child {
+  text-align: right;
+}
+
+@media (max-width: 800px) {
+  .sud-split { grid-template-columns: 1fr; }
+}
+
+.sud-progress {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+  padding: 0 0 0.35rem;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+
+.sud-progress li {
+  flex: 0 0 7.4rem;
+  scroll-snap-align: start;
+}
+
+.sud-progress button {
+  width: 100%;
+  min-height: 3.4rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--sud-ink);
+  font-size: 0.72rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 0.35rem 0.45rem;
+}
+
+.sud-step-num {
+  font-weight: 800;
+  color: var(--sud-gold);
+}
+
+.sud-step-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.15;
+}
+
+.sud-progress button[aria-current="step"] {
+  border-color: rgba(255, 209, 102, 0.8);
+  box-shadow: 0 0 0 1px rgba(138, 43, 226, 0.45);
+}
+
+.sud-progress button.is-done {
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.sud-hero h1,
+.sud-stage h2 {
+  font-size: clamp(1.7rem, 4vw, 2.7rem);
+  line-height: 1.12;
+  margin: 0.2rem 0 0.75rem;
+}
+
+.sud-lead {
+  font-size: 1.05rem;
+  color: var(--sud-dim);
+  max-width: 42rem;
+}
+
+.sud-actions,
+.sud-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.sud-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.sud-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.sud-card,
+.sud-panel,
+.sud-review,
+.sud-scout,
+.sud-video {
+  background: rgba(20, 25, 40, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 0.9rem 1rem;
+}
+
+.sud-card {
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  width: 100%;
+}
+
+.sud-card.is-on,
+.sud-card[aria-pressed="true"] {
+  border-color: rgba(255, 209, 102, 0.7);
+}
+
+.sud-card h3,
+.sud-panel h3 {
+  margin: 0.15rem 0 0.35rem;
+  font-size: 1rem;
+}
+
+.sud-card p,
+.sud-panel p,
+.sud-review p {
+  margin: 0.25rem 0;
+  color: var(--sud-dim);
+}
+
+.sud-mark {
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: #0a0f1a;
+  background: linear-gradient(135deg, var(--sud-gold), var(--sud-purple));
+}
+
+.sud-status {
+  display: inline-block;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sud-gold);
+}
+
+.sud-map {
+  position: relative;
+  min-height: 280px;
+  border-radius: 18px;
+  border: 1px solid rgba(168, 85, 247, 0.25);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(138, 43, 226, 0.18), transparent 55%),
+    rgba(8, 12, 24, 0.65);
+  overflow: hidden;
+}
+
+.sud-map svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sud-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 5.5rem;
+  max-width: 8rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 209, 102, 0.45);
+  background: rgba(10, 15, 26, 0.9);
+  color: white;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.sud-node.is-on {
+  background: linear-gradient(90deg, rgba(255, 209, 102, 0.9), rgba(168, 85, 247, 0.9));
+  color: #0a0f1a;
+  font-weight: 700;
+}
+
+.sud-jump {
+  display: flex;
+  gap: 0.5rem;
+  overflow: hidden;
+  margin-bottom: 0.8rem;
+}
+
+.sud-jump span {
+  flex: 0 0 auto;
+  padding: 0.35rem 0.6rem;
+  border-radius: 999px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  animation: sud-hop 7s linear infinite;
+}
+
+.sud-listing {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.sud-clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--sud-gold);
+  font-weight: 700;
+}
+
+.sud-banner {
+  border-left: 3px solid var(--sud-gold);
+  padding: 0.6rem 0.8rem;
+  margin: 0.8rem 0;
+  background: rgba(255, 209, 102, 0.06);
+}
+
+.sud-review {
+  margin-top: 1rem;
+}
+
+.sud-assist {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  position: static;
+}
+
+.sud-scout {
+  position: static;
+  width: min(28rem, 100%);
+  box-shadow: none;
+}
+
+.sud-help {
+  position: static;
+}
+
+.sud-video-layer,
+.sud-celebrate {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(5, 7, 13, 0.72);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.sud-video,
+.sud-celebrate-card {
+  width: min(36rem, 100%);
+  background: #12182a;
+  border-radius: 18px;
+  padding: 1rem 1.1rem;
+  border: 1px solid rgba(255, 209, 102, 0.35);
+}
+
+.sud-confetti {
+  height: 8px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--sud-gold), var(--sud-purple), #7ee2a6, var(--sud-gold));
+  background-size: 200% 100%;
+  animation: sud-shine 1.4s linear infinite;
+  margin-bottom: 0.8rem;
+}
+
+.sud-rankup {
+  margin: 0.4rem 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 209, 102, 0.7);
+  background: rgba(255, 209, 102, 0.12);
+  font-weight: 800;
+}
+
+.sud-rank-title.is-rising {
+  animation: sud-rank-in 0.55s ease;
+}
+
+@keyframes sud-rank-in {
+  from { transform: translateY(6px); opacity: 0.35; }
+  to { transform: none; opacity: 1; }
+}
+
+.sud-error {
+  color: #ffb4c0;
+}
+
+@keyframes sud-hop {
+  from { transform: translateX(0); }
+  to { transform: translateX(-120%); }
+}
+
+@keyframes sud-shine {
+  from { background-position: 0 0; }
+  to { background-position: 200% 0; }
+}
+
+@media (max-width: 720px) {
+  .sud {
+    padding-bottom: 1.5rem;
+  }
+  .sud-assist {
+    flex-direction: column;
+  }
+  .sud-node {
+    position: static;
+    transform: none;
+    margin: 0.35rem;
+  }
+  .sud-map {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    min-height: 0;
+    padding: 0.4rem;
+  }
+  .sud-map svg {
+    display: none;
+  }
+}
+
+.sud-ps5 .sud-paths {
+  flex-wrap: wrap;
+}
+
+.sud-prefs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.sud-pref {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  font-size: 0.92rem;
+  max-width: 18rem;
+}
+
+.sud-ps5-card.is-pick {
+  border-color: rgba(255, 209, 102, 0.75);
+  box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.35);
+}
+
+.sud-small {
+  font-size: 0.86rem;
+  color: var(--sud-dim);
+}
+
+@media (max-width: 640px) {
+  .sud-pref {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sud-jump span,
+  .sud-confetti,
+  .sud-rank-title.is-rising {
+    animation: none;
+  }
+  .sud-meter span {
+    transition: none;
+  }
+}

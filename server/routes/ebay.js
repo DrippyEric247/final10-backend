@@ -19,6 +19,10 @@ const { refreshScanDeck, issueBidFlowTokens } = require('../services/progression
 const { logEbayProviderError } = require('../services/structuredLog');
 const { auditEbaySearch, auditEbayFinal10 } = require('../services/auditLogger');
 const { isEbayVerboseLogEnabled } = require('../lib/backgroundJobFlags');
+const {
+  applyItemDetailAuthenticity,
+  stampUnknownAuthenticityList,
+} = require('../services/ebayAuthenticityGuarantee');
 const { safeBuildEbaySellerTrendsPayload } = require('../services/ebaySellerTrendsService');
 const { ebayBrowseGet } = require('../services/ebayBrowseClient');
 const { getEbayAuthStatus, getEbayAppToken } = require('../services/ebayAuthService');
@@ -27,6 +31,8 @@ const {
   MOCK_FALLBACK_WARNING,
 } = require('../services/ebayMockBrowseService');
 const ebaySearchMemoryCache = require('../services/ebaySearchMemoryCache');
+const { scheduleMarketplaceDiscoveryObserve } = require('../services/savvyMarket/discoveryObserver');
+const { applySearchRelevance, preferredCategoryForQuery } = require('../lib/searchRelevance');
 const {
   enrichItemsWithMarketValue,
   getMarketValue,
@@ -72,6 +78,25 @@ router.use(optionalUserAuth);
 
 // Old search endpoint removed - using the improved one below
 
+function toEbayAspectFilter(categoryId, raw) {
+  if (!/^\d+$/.test(String(categoryId || ''))) return '';
+  return String(raw || '')
+    .split('|')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .slice(0, 6)
+    .map((part) => {
+      const splitAt = part.indexOf(':');
+      if (splitAt < 1) return '';
+      const name = part.slice(0, splitAt).replace(/[^A-Za-z0-9 ./-]/g, '').trim();
+      const value = part.slice(splitAt + 1).replace(/[{}|,]/g, '').trim();
+      if (!name || !value) return '';
+      return `${categoryId}:${name}:{${value}}`;
+    })
+    .filter(Boolean)
+    .join(',');
+}
+
 function pickFinal10Items(items) {
   return items.filter(
     (item) =>
@@ -93,6 +118,7 @@ async function loadEbayBrowseSearch(req, {
   maxPrice,
   conditionIds,
   endingSoonOnly,
+  aspectFilter,
 }) {
   const params = {
     q: searchQuery,
@@ -116,6 +142,8 @@ async function loadEbayBrowseSearch(req, {
     .filter((x) => /^\d+$/.test(x));
   if (conditionList.length) filterParts.push(`conditionIds:{${conditionList.join('|')}}`);
   if (filterParts.length) params.filter = filterParts.join(',');
+  const aspect = toEbayAspectFilter(cat, aspectFilter);
+  if (aspect) params.aspect_filter = aspect;
 
   let data;
   let liveExternal = false;
@@ -167,6 +195,34 @@ async function loadEbayBrowseSearch(req, {
   return data;
 }
 
+router.get('/browse/aspects', async (req, res) => {
+  const categoryId = String(req.query.categoryId || '').trim();
+  if (!/^\d+$/.test(categoryId)) {
+    return res.status(400).json({ source: 'unavailable', aspects: [] });
+  }
+  try {
+    const token = await getEbayAppToken();
+    const fetchImpl = require('node-fetch');
+    const fetch = fetchImpl.default || fetchImpl;
+    const response = await fetch(
+      `https://api.ebay.com/commerce/taxonomy/v1/category_tree/0/get_item_aspects_for_category?category_id=${categoryId}`,
+      { headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'en-US' } }
+    );
+    if (!response.ok) return res.json({ source: 'unavailable', aspects: [] });
+    const body = await response.json();
+    const aspects = (Array.isArray(body.aspects) ? body.aspects : []).slice(0, 16).map((aspect) => ({
+      name: aspect.localizedAspectName,
+      values: (Array.isArray(aspect.aspectValues) ? aspect.aspectValues : [])
+        .slice(0, 40)
+        .map((row) => row.localizedValue)
+        .filter(Boolean),
+    })).filter((aspect) => aspect.name && aspect.values.length);
+    return res.json({ source: 'ebay_taxonomy', aspects });
+  } catch (error) {
+    return res.json({ source: 'unavailable', aspects: [] });
+  }
+});
+
 // GET /api/ebay/search?q=...
 router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebaySearchQuery, 'query'), async (req, res) => {
   let cacheRowKey = '';
@@ -187,10 +243,13 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       conditionIds = '',
       listingMode: listingModeRaw = 'mixed',
       endingSoonOnly: endingSoonOnlyRaw = 'false',
+      aspectFilter = '',
+      huntBrand = '',
+      huntModel = '',
     } = req.query;
 
     const rawQ = String(q || keywords || '').trim();
-    const catRaw = String(categoryId || '').trim();
+    const catRaw = preferredCategoryForQuery(rawQ, categoryId);
     let searchQuery = rawQ || 'electronics';
     if (catRaw && !/^\d+$/.test(catRaw)) {
       const mapped = EBAY_CATEGORY_SLUG_KEYWORDS[catRaw.toLowerCase()];
@@ -220,6 +279,8 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       String(maxPrice || ''),
       String(conditionIds || ''),
       endingSoonOnly ? '1' : '0',
+      String(aspectFilter || ''),
+      'rel-v7',
     ]);
 
     const data = await loadEbayBrowseSearch(req, {
@@ -233,6 +294,7 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       maxPrice,
       conditionIds,
       endingSoonOnly,
+      aspectFilter,
     });
 
     let items = (data.itemSummaries || []).map(normalizeEbayItemSummary).slice(0, limit);
@@ -243,16 +305,89 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       items = items.filter((it) => it.isBuyNow);
     }
 
+    let relevance = applySearchRelevance(items, searchQuery);
+    if (relevance.profile && relevance.items.length < limit && !data.mock && offset === 0) {
+      const seen = new Set(relevance.items.map((it) => String(it.itemId || it.id || '')));
+      let pageOffset = limit;
+      for (let pageIndex = 0; pageIndex < 8 && relevance.items.length < limit; pageIndex += 1) {
+        try {
+          const more = await loadEbayBrowseSearch(req, {
+            searchQuery,
+            limit,
+            offset: pageOffset,
+            sortOrder: finalSort,
+            listingMode,
+            categoryId: catRaw,
+            minPrice,
+            maxPrice,
+            conditionIds,
+            endingSoonOnly,
+            aspectFilter,
+          });
+          let moreItems = (more.itemSummaries || []).map(normalizeEbayItemSummary);
+          if (listingMode === 'auction') moreItems = moreItems.filter((it) => it.isAuction);
+          else if (listingMode === 'buy_now') moreItems = moreItems.filter((it) => it.isBuyNow);
+          if (!moreItems.length) break;
+          const extra = applySearchRelevance(moreItems, searchQuery);
+          const merged = [...relevance.items];
+          for (const item of extra.items) {
+            const id = String(item.itemId || item.id || '');
+            if (id && seen.has(id)) continue;
+            if (merged.length >= limit) break;
+            if (id) seen.add(id);
+            merged.push(item);
+          }
+          relevance = {
+            ...relevance,
+            items: merged,
+            removed: [...relevance.removed, ...extra.removed],
+          };
+          pageOffset += limit;
+        } catch (error) {
+          console.warn('relevance backfill skipped', error?.message || error);
+          break;
+        }
+      }
+    }
+    items = relevance.items;
+
     recordLiveScanSuccess(req, {
       liveExternal: Boolean(data._scanMeta?.liveExternal),
       mock: Boolean(data.mock || data._scanMeta?.mock),
       itemCount: items.length,
     });
 
+    if (!data.mock && !data._scanMeta?.mock && searchQuery) {
+      scheduleMarketplaceDiscoveryObserve({
+        query: searchQuery,
+        categoryId: catRaw,
+        locale: req.headers['accept-language'] || 'en-US',
+        listings: items,
+        huntBrand: String(huntBrand || '').trim().slice(0, 80),
+        huntModel: String(huntModel || '').trim().slice(0, 80),
+      });
+    }
+
     try {
       await enrichItemsWithMarketValue(items.slice(0, MAX_ENRICH_ITEMS), { fallbackQuery: searchQuery });
     } catch (e) {
       console.warn('marketValue enrichment failed', e.message || e);
+    }
+
+    let authenticationEnrich = null;
+    const buyerProtectionMode = String(req.query.buyerProtectionMode || '').toLowerCase();
+    if (
+      buyerProtectionMode === 'protected_picks' &&
+      !data.mock &&
+      !data._scanMeta?.mock &&
+      items.length
+    ) {
+      try {
+        const { enrichAuthenticationFromItemDetail } = require('../services/ebayAuthenticationEnrich');
+        authenticationEnrich = await enrichAuthenticationFromItemDetail(items);
+      } catch (e) {
+        console.warn('authentication enrich failed', e.message || e);
+      }
     }
 
     const final10Raw = pickFinal10Items(items);
@@ -280,6 +415,13 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       normalizedItems: slimItems,
       final10,
       listingMode,
+      relevance: {
+        profile: relevance.profile,
+        categoryId: catRaw || null,
+        kept: items.length,
+        removedCount: relevance.removed.length,
+        removed: relevance.removed.slice(0, 20),
+      },
       pagination: {
         current: page,
         pages: totalPages,
@@ -287,7 +429,8 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
         limit,
         offset,
         hasNextPage
-      }
+      },
+      ...(authenticationEnrich ? { authenticationEnrich } : {}),
     };
     if (cacheRowKey) {
       ebaySearchMemoryCache.remember(cacheRowKey, {
@@ -335,9 +478,9 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
           err.message ||
           'Showing saved marketplace results from your last successful search.',
         code: err.code || 'EBAY_STALE_CACHE',
-        items: stale.items,
-        normalizedItems: stale.normalizedItems || stale.items,
-        final10: Array.isArray(stale.final10) ? stale.final10 : [],
+        items: stampUnknownAuthenticityList(stale.items),
+        normalizedItems: stampUnknownAuthenticityList(stale.normalizedItems || stale.items),
+        final10: stampUnknownAuthenticityList(Array.isArray(stale.final10) ? stale.final10 : []),
         listingMode: stale.listingMode || 'mixed',
         pagination: stale.pagination || null,
       });
@@ -403,7 +546,7 @@ router.get('/final10', marketplaceScanRouteGate, validateRequest(ebaySchemas.eba
     } = req.query;
 
     const rawQ = String(q || keywords || '').trim();
-    const catRaw = String(categoryId || '').trim();
+    const catRaw = preferredCategoryForQuery(rawQ, categoryId);
     let searchQuery = rawQ || 'electronics';
     if (catRaw && !/^\d+$/.test(catRaw)) {
       const mapped = EBAY_CATEGORY_SLUG_KEYWORDS[catRaw.toLowerCase()];
@@ -436,7 +579,10 @@ router.get('/final10', marketplaceScanRouteGate, validateRequest(ebaySchemas.eba
       endingSoonOnly: false,
     });
 
-    let items = (data.itemSummaries || []).map(normalizeEbayItemSummary).slice(0, poolLimit);
+    let items = applySearchRelevance(
+      (data.itemSummaries || []).map(normalizeEbayItemSummary).slice(0, poolLimit),
+      searchQuery
+    ).items;
     let final10Items = pickFinal10Items(items).slice(0, outLimit);
 
     recordLiveScanSuccess(req, {
@@ -510,8 +656,8 @@ router.get('/final10', marketplaceScanRouteGate, validateRequest(ebaySchemas.eba
           err.message ||
           'Showing saved sniper picks from your last successful search.',
         code: err.code || 'EBAY_STALE_CACHE',
-        items: stale.items,
-        normalizedItems: stale.normalizedItems || stale.items,
+        items: stampUnknownAuthenticityList(stale.items),
+        normalizedItems: stampUnknownAuthenticityList(stale.normalizedItems || stale.items),
         query: stale.query || '',
       });
     }
@@ -565,6 +711,7 @@ router.get('/item/:id', async (req, res) => {
         trendingScore: Math.floor(Math.random() * 30) + 70, // Random 70-100%
         bids: [] // Real eBay API doesn't provide bid history in item details
       };
+      applyItemDetailAuthenticity(item, it);
 
       try {
         const stats = await getMarketValue({

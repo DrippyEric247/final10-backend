@@ -2,6 +2,7 @@
  * Railway beta memory guards — cap eBay fan-out and payload size.
  */
 const { isProduction } = require('../config/envValidation');
+const { publicAuthenticityFields } = require('../services/ebayAuthenticityGuarantee');
 
 /** Max items returned per /api/ebay/search request */
 const MAX_SEARCH_LIMIT = isProduction()
@@ -67,6 +68,10 @@ function slimListingPayload(item) {
     url,
     seller,
     sellerUsername: seller,
+    sellerFeedbackPercent: item.sellerFeedbackPercent ?? null,
+    sellerFeedbackCount: item.sellerFeedbackCount ?? null,
+    sellerAccountAgeDays: item.sellerAccountAgeDays ?? null,
+    sellerTopRated: Boolean(item.sellerTopRated),
     trustScore: item.trustScore ?? null,
     trustLevel: item.trustLevel ?? null,
     savings: item.savings ?? null,
@@ -74,6 +79,7 @@ function slimListingPayload(item) {
     marketValue: item.marketValue ?? null,
     marketConfidence: item.marketConfidence ?? null,
     bidCount: item.bidCount ?? 0,
+    itemEndDate: item.itemEndDate ?? null,
     secondsRemaining: item.secondsRemaining ?? 0,
     isAuction: Boolean(item.isAuction),
     isBuyNow: Boolean(item.isBuyNow),
@@ -85,9 +91,16 @@ function slimListingPayload(item) {
     condition: item.condition ? String(item.condition).slice(0, 40) : '',
     currency: item.currency || 'USD',
     endingSoon: Boolean(item.endingSoon),
+    primaryCategoryName: item.primaryCategoryName ? String(item.primaryCategoryName).slice(0, 80) : null,
+    authenticationStatus: item.authenticationStatus || null,
+    browseAuthEvidence: item.browseAuthEvidence || null,
+    ...publicAuthenticityFields(item),
   };
   if (item.marketStats && typeof item.marketStats === 'object') {
     slim.marketStats = {
+      source: item.marketStats.source ?? null,
+      min: item.marketStats.min ?? null,
+      max: item.marketStats.max ?? null,
       median: item.marketStats.median ?? null,
       confidence: item.marketStats.confidence ?? null,
       count: item.marketStats.count ?? null,

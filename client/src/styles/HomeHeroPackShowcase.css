@@ -1,0 +1,368 @@
+/* Home hero — sealed Savvy Deal Pack showcase (decorative; packs link to Quick Snipes). */
+
+.home-hero--showcase {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.home-hero__content {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .home-hero--showcase {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 1.5rem;
+  }
+}
+
+.hps {
+  --pack-edge: #fbbf24;
+  --pack-glow: rgba(168, 85, 247, 0.55);
+  --hps-pack-w: clamp(118px, 11vw, 160px);
+  position: relative;
+  min-height: 300px;
+  height: 100%;
+  margin: 0 calc(-1 * clamp(1.25rem, 3vw, 2rem)) calc(-1 * clamp(1.25rem, 3vw, 2rem));
+  contain: layout paint;
+}
+
+@media (min-width: 900px) {
+  .hps {
+    min-height: 400px;
+    margin: calc(-1 * clamp(1.25rem, 3vw, 2rem)) calc(-1 * clamp(1.25rem, 3vw, 2rem)) calc(-1 * clamp(1.25rem, 3vw, 2rem)) 0;
+  }
+}
+
+/* ---------- Atmosphere ---------- */
+
+.hps__atmosphere {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hps__haze {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 55% at 50% 62%, rgba(124, 58, 237, 0.42), transparent 70%),
+    radial-gradient(40% 30% at 50% 88%, rgba(251, 191, 36, 0.18), transparent 70%);
+  animation: hps-haze 6s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@keyframes hps-haze {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
+}
+
+.hps__spot {
+  position: absolute;
+  bottom: 18%;
+  left: 50%;
+  width: 46%;
+  height: 120%;
+  margin-left: -23%;
+  transform-origin: 50% 100%;
+  clip-path: polygon(46% 100%, 54% 100%, 100% 0, 0 0);
+  mix-blend-mode: screen;
+  will-change: transform;
+}
+
+.hps__spot--purple {
+  background: linear-gradient(to top, rgba(192, 132, 252, 0.55), rgba(168, 85, 247, 0.12) 60%, transparent);
+  animation: hps-sweep-a 7s ease-in-out infinite;
+}
+
+.hps__spot--gold {
+  background: linear-gradient(to top, rgba(252, 211, 77, 0.5), rgba(234, 179, 8, 0.1) 60%, transparent);
+  animation: hps-sweep-b 8.5s ease-in-out infinite;
+}
+
+.hps__spot--white {
+  width: 30%;
+  margin-left: -15%;
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.06) 60%, transparent);
+  animation: hps-sweep-c 10s ease-in-out infinite;
+}
+
+@keyframes hps-sweep-a {
+  0%, 100% { transform: rotate(-34deg); }
+  50% { transform: rotate(14deg); }
+}
+
+@keyframes hps-sweep-b {
+  0%, 100% { transform: rotate(32deg); }
+  50% { transform: rotate(-12deg); }
+}
+
+@keyframes hps-sweep-c {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(10deg); }
+}
+
+.hps__platform {
+  position: absolute;
+  left: 50%;
+  bottom: 9%;
+  width: min(78%, 360px);
+  height: 56px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(253, 230, 138, 0.55) 0%, rgba(168, 85, 247, 0.45) 38%, transparent 70%);
+  box-shadow:
+    inset 0 0 0 1px rgba(253, 230, 138, 0.35),
+    0 0 40px rgba(168, 85, 247, 0.35);
+}
+
+.hps__platform::after {
+  content: "";
+  position: absolute;
+  inset: 18% 12%;
+  border-radius: 50%;
+  border: 1px solid rgba(253, 230, 138, 0.55);
+  animation: hps-ring 3.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes hps-ring {
+  0%, 100% { transform: scale(0.92); opacity: 0.5; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+.hps__particles {
+  position: absolute;
+  inset: 0;
+}
+
+.hps__particle {
+  position: absolute;
+  bottom: 14%;
+  border-radius: 50%;
+  background: #fde68a;
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.9);
+  opacity: 0;
+  animation-name: hps-rise;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes hps-rise {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  15% { opacity: 0.9; }
+  70% { opacity: 0.6; }
+  100% { transform: translate3d(12px, -240px, 0); opacity: 0; }
+}
+
+/* ---------- Pack fan ---------- */
+
+.hps__fan {
+  position: absolute;
+  inset: 0;
+  perspective: 900px;
+}
+
+.hps__pack {
+  --fan-x: 0px;
+  --fan-y: 0px;
+  --fan-rot: 0deg;
+  --fan-scale: 1;
+  position: absolute;
+  left: 50%;
+  bottom: 15%;
+  width: var(--hps-pack-w);
+  margin-left: calc(var(--hps-pack-w) / -2);
+  transform: translate3d(var(--fan-x), var(--fan-y), 0) rotate(var(--fan-rot)) scale(var(--fan-scale));
+  transform-origin: 50% 100%;
+  translate: 0 0;
+  transition: translate 0.35s cubic-bezier(0.2, 0.8, 0.3, 1), filter 0.35s ease;
+  border-radius: 12px;
+  text-decoration: none;
+  outline: none;
+  filter: brightness(0.82);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hps__pack--left {
+  --fan-x: -62%;
+  --fan-y: -4%;
+  --fan-rot: -14deg;
+  --fan-scale: 0.84;
+  z-index: 1;
+}
+
+.hps__pack--right {
+  --fan-x: 62%;
+  --fan-y: -4%;
+  --fan-rot: 14deg;
+  --fan-scale: 0.84;
+  z-index: 1;
+}
+
+.hps__pack--center {
+  --fan-scale: 1.06;
+  z-index: 2;
+  filter: brightness(1);
+}
+
+.hps__pack:hover,
+.hps__pack:focus-visible {
+  translate: 0 -12px;
+  filter: brightness(1.12);
+  z-index: 3;
+}
+
+.hps__pack:focus-visible .hps__body {
+  outline: 2px solid #fde68a;
+  outline-offset: 3px;
+}
+
+.hps__float {
+  display: block;
+  animation: hps-float 4.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.hps__pack--left .hps__float { animation-delay: -1.5s; }
+.hps__pack--right .hps__float { animation-delay: -3s; }
+
+@keyframes hps-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+
+.hps__tilt {
+  display: block;
+  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transform-style: preserve-3d;
+  transition: transform 0.18s ease-out;
+}
+
+.hps__pack-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 7.6;
+  cursor: pointer;
+}
+
+.hps__seal {
+  pointer-events: none;
+  cursor: pointer;
+}
+
+.hps__body {
+  padding: 30% 0.7rem 1rem;
+  box-shadow:
+    0 24px 44px rgba(0, 0, 0, 0.6),
+    0 0 30px var(--pack-glow),
+    inset 0 0 0 1px rgba(253, 230, 138, 0.25);
+}
+
+.hps__body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at var(--foil-x, 50%) var(--foil-y, 30%), rgba(255, 255, 255, 0.35), transparent 45%);
+  mix-blend-mode: overlay;
+  transition: opacity 0.25s ease;
+}
+
+.hps__pack:hover .hps__body::before {
+  opacity: 1;
+}
+
+.hps__holo {
+  position: absolute;
+  inset: -40%;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 34%,
+    rgba(253, 230, 138, 0.38) 43%,
+    rgba(216, 180, 254, 0.4) 49%,
+    rgba(255, 255, 255, 0.45) 52%,
+    rgba(125, 211, 252, 0.25) 56%,
+    transparent 64%
+  );
+  mix-blend-mode: overlay;
+  animation: hps-holo 5.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.hps__pack--left .hps__holo { animation-delay: -1.7s; }
+.hps__pack--right .hps__holo { animation-delay: -3.4s; }
+
+@keyframes hps-holo {
+  0%, 100% { transform: translate3d(-28%, -8%, 0); }
+  50% { transform: translate3d(28%, 8%, 0); }
+}
+
+.hps__shine {
+  animation-duration: 4.4s;
+}
+
+.hps__pack--left .hps__shine { animation-delay: 1.4s; }
+.hps__pack--right .hps__shine { animation-delay: 2.8s; }
+
+.hps__emblem {
+  width: 58%;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.hps .sdp-pack__brand {
+  font-size: clamp(0.78rem, 1.1vw, 1rem);
+}
+
+.hps .sdp-pack__label {
+  font-size: clamp(0.55rem, 0.8vw, 0.72rem);
+}
+
+/* ---------- Performance / accessibility ---------- */
+
+.hps:not(.is-in-view) *,
+.hps:not(.is-in-view) *::after {
+  animation-play-state: paused !important;
+}
+
+@media (max-width: 899px) {
+  .hps {
+    --hps-pack-w: clamp(104px, 28vw, 150px);
+  }
+}
+
+@media (max-width: 600px) {
+  .hps__spot--white,
+  .hps__particle:nth-child(even) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hps *,
+  .hps *::before,
+  .hps *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .hps__spot--purple { transform: rotate(-18deg); }
+  .hps__spot--gold { transform: rotate(18deg); }
+  .hps__particles { display: none; }
+  .hps__shine { display: none; }
+}

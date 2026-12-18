@@ -18,9 +18,10 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Loader2, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { useSearchIntent } from "../../context/SearchIntentContext";
 import { recordSearchSignal } from "../../lib/sellerTrendEngine";
@@ -39,6 +40,11 @@ import {
 import { getEffectiveSubscriptionTier } from "../../lib/tierMultiplier";
 import { trackUpgradeClicked } from "../../lib/analytics";
 import { useScoutScanRegistration } from "../../hooks/useScoutScanRegistration";
+import SavvyScoutMarketSearch from "./SavvyScoutMarketSearch";
+import {
+  isSavvyMarketDiscoveryEnabled,
+  subscribeSavvyMarketDiscovery,
+} from "../../lib/savvyMarketDiscoveryFlag";
 import "../../styles/GlobalSmartSearch.css";
 
 export type GlobalSmartSearchProps = {
@@ -115,6 +121,7 @@ export default function GlobalSmartSearch({
   listLoading = false,
 }: GlobalSmartSearchProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { intent, recents, setIntent, patchIntent, resetIntent, commitQuery, commitMarketSearch } =
     useSearchIntent();
 
@@ -126,6 +133,19 @@ export default function GlobalSmartSearch({
   }, []);
 
   const isPaid = subTier !== "free";
+  const marketDiscoveryEnabled = useSyncExternalStore(
+    subscribeSavvyMarketDiscovery,
+    isSavvyMarketDiscoveryEnabled,
+    () => false
+  );
+  const [marketDiscoveryQuery, setMarketDiscoveryQuery] = useState(() =>
+    new URLSearchParams(location.search).get("q")?.trim() || ""
+  );
+
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(location.search).get("q")?.trim() || "";
+    if (fromUrl) setMarketDiscoveryQuery(fromUrl);
+  }, [location.search]);
 
   useScoutScanRegistration(`gss:${scope}`, listLoading);
 
@@ -260,6 +280,7 @@ export default function GlobalSmartSearch({
     (raw: string) => {
       const trimmed = String(raw || "").trim();
       if (!trimmed) return;
+      if (marketDiscoveryEnabled) setMarketDiscoveryQuery(trimmed);
 
       if (auctionsMarketMode) {
         if (trimmed.length < 2) return;
@@ -298,7 +319,7 @@ export default function GlobalSmartSearch({
       setOpen(false);
       setFiltersOpen(false);
     },
-    [auctionsMarketMode, commitMarketSearch, commitQuery, intent, navigate, setIntent, submitRedirectPath]
+    [auctionsMarketMode, commitMarketSearch, commitQuery, intent, marketDiscoveryEnabled, navigate, setIntent, submitRedirectPath]
   );
 
   const onChipClick = useCallback(
@@ -712,6 +733,9 @@ export default function GlobalSmartSearch({
             </button>
           ))}
         </div>
+      ) : null}
+      {marketDiscoveryEnabled && marketDiscoveryQuery ? (
+        <SavvyScoutMarketSearch query={marketDiscoveryQuery} />
       ) : null}
     </div>
   );

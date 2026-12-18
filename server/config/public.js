@@ -1,5 +1,10 @@
 const C = require('./points');
 const { isBetaMode } = require('./betaMode');
+const { isSavvyWatchEnabled, isSavvyWatchAdminOnly } = require('./savvyWatchConfig');
+const { isSavvyPredictionsEnabled, isSavvyPredictionsAdminOnly } = require('./savvyPredictionsConfig');
+const { isSavvyCoreEnabled, isSavvyCoreExternalWritesEnabled } = require('./savvyCoreConfig');
+const { isSavvyCoreProofEnabled } = require('./savvyCoreProofConfig');
+const { isSavvyMarketDiscoveryEnabled } = require('./savvyMarketDiscoveryConfig');
 
 function getPublicConfig() {
   return {
@@ -10,6 +15,14 @@ function getPublicConfig() {
     badgeTiers: C.BADGE_TIERS,
     discountRatio: C.DISCOUNT_RATIO,
     betaMode: isBetaMode(),
+    savvyWatchEnabled: isSavvyWatchEnabled(),
+    savvyWatchAdminOnly: isSavvyWatchAdminOnly(),
+    savvyPredictionsEnabled: isSavvyPredictionsEnabled(),
+    savvyPredictionsAdminOnly: isSavvyPredictionsAdminOnly(),
+    savvyCoreEnabled: isSavvyCoreEnabled(),
+    savvyCoreExternalWritesEnabled: isSavvyCoreExternalWritesEnabled(),
+    savvyCoreProofEnabled: isSavvyCoreProofEnabled(),
+    savvyMarketDiscoveryEnabled: isSavvyMarketDiscoveryEnabled(),
     version: 'v1',
   };
 }

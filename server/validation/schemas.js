@@ -128,6 +128,9 @@ exports.ebaySearchQuery = Joi.object({
   conditionIds: Joi.string().max(200).allow('').optional(),
   listingMode: Joi.string().valid('auction', 'buy_now', 'mixed').optional(),
   endingSoonOnly: Joi.alternatives().try(Joi.boolean(), Joi.string().valid('true', 'false')).optional(),
+  aspectFilter: Joi.string().max(400).allow('').optional(),
+  huntBrand: Joi.string().max(80).allow('').optional(),
+  huntModel: Joi.string().max(80).allow('').optional(),
 }).unknown(true);
 
 exports.ebayFinal10Query = Joi.object({

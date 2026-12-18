@@ -32,6 +32,7 @@ const DEFAULT_SAVVYTRIP_VERCEL_PREVIEW_PREFIXES = Object.freeze(['savvytrip']);
 
 /** Default Vercel project hostname prefixes (Final10-owned previews only — not all *.vercel.app). */
 const DEFAULT_FINAL10_VERCEL_PREVIEW_PREFIXES = Object.freeze([
+  'final10-beta',
   'final10-client',
   'final10-backend',
   'final10-app',

@@ -14,6 +14,7 @@ import {
   normalizeBestMoveCategory,
   pickCategoryFallbackQuery,
 } from './bestMoveFallbackConfig';
+import { expansionPreservesIntent, selectBestMove } from './bestMoveSelection';
 import {
   normalizeBestMoveListing,
   validateBestMoveListing,
@@ -25,6 +26,12 @@ import {
   listingKey,
   rankListingsOnServer,
 } from './serverListingRanking';
+import {
+  computePopularityBoost,
+  computePopularityScore,
+  applyDiversityRanking,
+} from './popularityScoreEngine';
+import { assessCounterfeitRisk } from '@savvy/core/intelligence';
 
 const LOG_PREFIX = '[QuickSnipesBestMove]';
 
@@ -186,6 +193,11 @@ export function rankQuickSnipeListings(items, liveTick = 0) {
     const activity = watchers + (Number(item.confidenceScore || item.aiConfidence) || 0) * 0.6;
     const interest = inferInterest(item);
     const personalizedBoost = userInterests.includes(interest) ? 28 : 0;
+    const popularity = computePopularityScore(item, interest);
+    const popularityBoost = computePopularityBoost(popularity.score, {
+      dealScore: Number(item.dealScore || item.confidenceScore) || 0,
+      savingsPct,
+    });
 
     const compositeRank =
       Math.min(300, savings) * 0.85 +
@@ -195,7 +207,8 @@ export function rankQuickSnipeListings(items, liveTick = 0) {
       shipConf * 0.35 +
       urgency * 0.55 +
       activity * 0.75 +
-      personalizedBoost;
+      personalizedBoost +
+      popularityBoost;
 
     const wowScore =
       Math.min(300, savings) * 0.9 +
@@ -204,10 +217,19 @@ export function rankQuickSnipeListings(items, liveTick = 0) {
       activity +
       personalizedBoost;
 
+    const buyerRisk = assessCounterfeitRisk(item, { isSynthetic: Boolean(item.isSynthetic) });
     const risky =
       !item.safeToRecommend ||
       item.trustLevel === 'unverified' ||
-      (trust < 32 && feedbackCount(item) < 5);
+      (trust < 32 && feedbackCount(item) < 5) ||
+      buyerRisk.blockBestMove;
+
+    let adjustedComposite = compositeRank;
+    if (buyerRisk.blockBestMove) adjustedComposite *= 0.2;
+    else if (buyerRisk.level === 'elevated') adjustedComposite *= 0.62;
+    else if (item.authenticationStatus === 'CONFIRMED_ELIGIBLE' || item.authenticityGuaranteeStatus === 'eligible') {
+      adjustedComposite += 35;
+    }
 
     const confidenceScore = Math.round(
       Math.min(
@@ -224,8 +246,9 @@ export function rankQuickSnipeListings(items, liveTick = 0) {
       item,
       ...s,
       risky,
+      buyerRisk,
       wowScore,
-      compositeRank,
+      compositeRank: adjustedComposite,
       savings,
       savingsPct,
       extraordinary: false,
@@ -247,85 +270,60 @@ export function rankQuickSnipeListings(items, liveTick = 0) {
     return b.compositeRank - a.compositeRank || b.bestMoveScore - a.bestMoveScore;
   });
 
-  return scored;
+  return applyDiversityRanking(scored, {
+    scoreKey: 'compositeRank',
+    categoryKey: 'interest',
+  });
 }
 
 export function buildSavvyPickReason(scored, { isFallback = false } = {}) {
+  if (scored?.reason) return scored.reason;
   const item = scored.item;
-  const trust = Math.round(Number(item.trustScore || 0));
-  const savingsPct = Math.round(Number(scored.savingsPct || 0));
-  const bids = Math.max(1, Number(item.bidCount || 0));
-  const shipNote =
-    scored.shipConf >= 85
-      ? 'shipping looks solid'
-      : scored.shipConf >= 70
-        ? 'reasonable shipping'
-        : 'verify shipping before you move';
+  const trustKnown = Number.isFinite(Number(item.trustScore));
+  const trust = trustKnown ? Math.round(Number(item.trustScore)) : null;
+  const savingsPct = Number(scored.savingsPct || 0);
+  const marketCredible = scored.marketCredible !== false && savingsPct > 0;
+  const bidsRaw = Number(item.bidCount);
+  const bidsKnown = item.bidCount != null && item.bidCount !== '' && Number.isFinite(bidsRaw);
+  const parts = [];
 
-  if (isFallback) {
-    return `Savvy Scout didn't find a legendary snipe yet, but this is the strongest deal available based on ${savingsPct > 0 ? `${savingsPct}% savings, ` : ''}${trust}% trust, and ${bids} watcher${bids === 1 ? '' : 's'} on similar listings. ${shipNote.charAt(0).toUpperCase() + shipNote.slice(1)}.`;
-  }
-
-  return `Savvy Scout picked this for ${trust}% trust, ${savingsPct > 0 ? `${savingsPct}% below market, ` : ''}seller reputation, and rising activity (${bids} watching).`;
-}
-
-function pickToBestMove(scored, source, { isFallback = false } = {}) {
-  if (!scored?.item) return null;
-  const confidence = getConfidenceLabel(
-    scored.confidenceScore ?? scored.item.confidenceScore ?? scored.item.aiConfidence
+  parts.push(
+    isFallback
+      ? 'Closest relevant option. This is not a confirmed Best Move.'
+      : 'Best Move from the relevant listings already found.'
   );
+  if (marketCredible) parts.push(`About ${Math.round(savingsPct)}% under the available market comparison.`);
+  else parts.push('Market-price evidence is too weak to call this a bargain.');
+  if (trust != null) parts.push(`Trust score is ${trust}.`);
+  if (bidsKnown) parts.push(bidsRaw === 1 ? 'Auction has 1 bid.' : `Auction has ${bidsRaw} bids.`);
+  return parts.join(' ');
+}
+
+function selectionToPick(selection, source) {
+  if (!selection?.item || selection.kind === 'none') return null;
+  const trust = Number(selection.item.trustScore);
   return {
-    item: scored.item,
-    savings: scored.savings,
-    savingsPct: scored.savingsPct,
-    trustScore: Number(scored.item.trustScore) || 0,
-    confidence,
-    pickReason: buildSavvyPickReason(scored, { isFallback }),
+    item: selection.item,
+    savings: selection.savings,
+    savingsPct: selection.savingsPct,
+    trustScore: Number.isFinite(trust) ? trust : 0,
+    confidence: getConfidenceLabel(Number.isFinite(trust) ? trust : 0),
+    pickReason: selection.reason,
     source,
-    isFallback,
-    extraordinary: Boolean(scored.extraordinary),
-    compositeRank: scored.compositeRank,
+    isFallback: selection.kind !== 'best_move',
+    kind: selection.kind,
+    extraordinary: selection.kind === 'best_move' && selection.marketCredible && selection.savingsPct >= 18,
+    compositeRank: selection.score,
+    marketCredible: selection.marketCredible,
+    reason: selection.reason,
   };
 }
 
-function validationOptions({ category, query, source, isFallback }) {
-  return {
-    category,
-    query,
-    source,
-    enforceCategory: Boolean(category) && !isFallback,
-    requireTrust: true,
-    log: true,
-  };
-}
-
-function pickValidatedBestMove(ranked, source, ctx) {
-  const { isFallback = false, category = '', query = '' } = ctx;
-  const opts = validationOptions({ category, query, source, isFallback });
-
-  if (!isFallback) {
-    const extraordinary = ranked.find((row) => {
-      if (!row.extraordinary) return false;
-      return validateBestMoveListing(row.item, opts).valid;
-    });
-    if (extraordinary) {
-      return pickToBestMove(extraordinary, source, { isFallback: false });
-    }
-  }
-
-  for (const row of ranked) {
-    const check = validateBestMoveListing(row.item, opts);
-    if (!check.valid) continue;
-    return pickToBestMove(row, source, { isFallback });
-  }
-
-  qsLog('all_candidates_rejected', {
-    query,
-    category,
-    source,
-    rankedCount: ranked.length,
-  });
-  return null;
+function preferPick(current, next) {
+  if (!next) return current;
+  if (!current) return next;
+  if (current.isFallback !== next.isFallback) return current.isFallback ? next : current;
+  return next.compositeRank > current.compositeRank ? next : current;
 }
 
 function itemsFromEbayPayload(data) {
@@ -390,93 +388,81 @@ export async function resolveQuickSnipesBestMove({
   qsLog('query_start', { query: q, category: laneCategory, primaryRawCount: primaryItems.length });
 
   const serverPrimary = await maybeServerRankItems(primaryItems);
+  const selectionContext = { query: q, category: laneCategory, liveTick };
+  let best = null;
 
-  const tryPick = async (items, source, isFallback) => {
-    const rankedItems = await maybeServerRankItems(items);
-    const ranked = rankQuickSnipeListings(rankedItems, liveTick);
+  const consider = (items, source, { canReplaceRelevant = true } = {}) => {
+    const selection = selectBestMove(items, selectionContext);
+    const pick = selectionToPick(selection, source);
     qsLog('filter_stats', {
       query: q,
       category: laneCategory,
       source,
-      rawCount: items.length,
-      afterRank: ranked.length,
-      extraordinaryCount: ranked.filter((r) => r.extraordinary).length,
+      rawCount: Array.isArray(items) ? items.length : 0,
+      eligibleCount: selection.eligibleRows.length,
+      kind: selection.kind,
     });
-    if (!ranked.length) return null;
-    return pickValidatedBestMove(ranked, source, {
-      isFallback,
-      category: laneCategory,
-      query: q,
-    });
+    if (!pick) return;
+    if (!canReplaceRelevant && best) {
+      if (best.isFallback && !pick.isFallback) best = pick;
+      return;
+    }
+    best = preferPick(best, pick);
   };
 
   if (serverPrimary.length > 0) {
-    const ranked = rankQuickSnipeListings(serverPrimary, liveTick);
-    const extraordinary = ranked.find((row) => row.extraordinary);
-    if (extraordinary) {
-      const pick = pickValidatedBestMove([extraordinary], FALLBACK_SOURCES.QUICK_SNIPES, {
-        isFallback: false,
-        category: laneCategory,
-        query: q,
-      });
-      if (pick) {
-        qsLog('final_pick', { query: q, source: pick.source, isFallback: false, title: pick.item?.title });
-        return pick;
-      }
-    }
-    const relaxed = await tryPick(serverPrimary, FALLBACK_SOURCES.QUICK_SNIPES_RELAXED, true);
-    if (relaxed) {
-      qsLog('final_pick', { query: q, source: relaxed.source, isFallback: true, title: relaxed.item?.title });
-      return relaxed;
-    }
+    consider(serverPrimary, FALLBACK_SOURCES.QUICK_SNIPES);
   }
 
   if (q || laneCategory) {
-    if (q) {
+    if (q && (!best || best.isFallback)) {
       try {
         const auctionItems = await fetchAuctionsLane(q);
-        const pick = await tryPick(auctionItems, FALLBACK_SOURCES.AUCTIONS, true);
-        if (pick) {
-          qsLog('final_pick', { query: q, source: pick.source, fallbackSource: 'auctions', title: pick.item?.title });
-          return pick;
-        }
+        consider(auctionItems, FALLBACK_SOURCES.AUCTIONS);
       } catch (err) {
         qsLog('auctions_fallback_error', { query: q, error: err?.message || String(err) });
       }
     }
 
-    try {
-      const trendingItems = await fetchTrendingLane(q, laneCategory);
-      const pick = await tryPick(trendingItems, FALLBACK_SOURCES.TRENDING, true);
-      if (pick) {
-        qsLog('final_pick', { query: q, source: pick.source, fallbackSource: 'trending', title: pick.item?.title });
-        return pick;
+    if (!best || best.isFallback) {
+      try {
+        const trendingItems = await fetchTrendingLane(q, laneCategory);
+        consider(trendingItems, FALLBACK_SOURCES.TRENDING, { canReplaceRelevant: false });
+      } catch (err) {
+        qsLog('trending_fallback_error', { query: q, error: err?.message || String(err) });
       }
-    } catch (err) {
-      qsLog('trending_fallback_error', { query: q, error: err?.message || String(err) });
     }
 
     const fallbackQueries = getCategoryFallbackQueries(laneCategory);
-    for (let i = 0; i < fallbackQueries.length; i += 1) {
+    for (let i = 0; i < fallbackQueries.length && (!best || best.isFallback); i += 1) {
+      const curatedPreview = pickCategoryFallbackQuery(laneCategory || inferCategoryFromQuery(q), q, i);
+      if (q && !expansionPreservesIntent(q, curatedPreview.query)) {
+        qsLog('curated_skipped_intent', { query: q, curatedQuery: curatedPreview.query });
+        continue;
+      }
       try {
         const { items: curatedItems, curated } = await fetchCuratedLane(q, laneCategory, i);
-        const pick = await tryPick(curatedItems, FALLBACK_SOURCES.CURATED, true);
-        if (pick) {
-          qsLog('final_pick', {
-            query: q,
-            category: laneCategory,
-            source: pick.source,
-            fallbackSource: 'curated',
-            curatedQuery: curated.query,
-            title: pick.item?.title,
-          });
-          pick.pickReason = `${pick.pickReason} Pulled from curated ${curated.label} lane while Savvy keeps scanning for legendary finds.`;
-          return pick;
+        const before = best;
+        consider(curatedItems, FALLBACK_SOURCES.CURATED, { canReplaceRelevant: false });
+        if (best && best !== before && best.source === FALLBACK_SOURCES.CURATED) {
+          best.pickReason = `${best.pickReason} Same search intent, from the ${curated.label} lane.`;
         }
       } catch (err) {
         qsLog('curated_fallback_error', { query: q, attempt: i, error: err?.message || String(err) });
       }
     }
+  }
+
+  if (best?.item) {
+    qsLog('final_pick', {
+      query: q,
+      category: laneCategory,
+      source: best.source,
+      isFallback: best.isFallback,
+      kind: best.kind,
+      title: best.item.title,
+    });
+    return best;
   }
 
   qsLog('final_pick', { query: q, category: laneCategory, source: null, exhausted: true });

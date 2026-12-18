@@ -17,6 +17,7 @@ import {
 import { groupByBestMove } from "../lib/listingSectionsEngine";
 import ListingSections, { MoveTierBadge } from "../components/listings/ListingSections";
 import ListingCardImage from "../components/listings/ListingCardImage";
+import { EbayMoneyBackGuaranteeInline } from "../components/ebay/EbayMoneyBackGuarantee";
 import {
   buildDynamicFeedSections,
   markDynamicFeedItemsShown,
@@ -41,6 +42,15 @@ import LoadingState from "../components/ui/states/LoadingState";
 import ErrorState from "../components/ui/states/ErrorState";
 import EmptyState from "../components/ui/states/EmptyState";
 import "../styles/ProductFeed.css";
+import {
+  BUYER_PROTECTION_FILTER_MODES,
+  filterListingsByBuyerProtectionMode,
+  summarizeBuyerProtection,
+} from "@savvy/core/intelligence";
+import BuyerProtectionFilterBar from "../components/buyerProtection/BuyerProtectionFilterBar";
+import { readBuyerProtectionFilterMode, writeBuyerProtectionFilterMode } from "../lib/buyerProtectionPrefs";
+
+const FEED_BUYER_PROTECTION_CATEGORIES = new Set(["sneakers", "fashion", "collectibles"]);
 
 const FEED_CATEGORIES = [
   { id: "all", label: "All" },
@@ -259,6 +269,7 @@ export default function ProductFeed() {
         : "Full AI optimization active";
   
   const [activeCategory, setActiveCategory] = useState("all");
+  const [buyerProtectionMode, setBuyerProtectionMode] = useState(() => readBuyerProtectionFilterMode());
   const [watchFeedback, setWatchFeedback] = useState({});
   const [firstDealAnimated, setFirstDealAnimated] = useState(false);
   const [feedSessionSeed, setFeedSessionSeed] = useState(() => getOrCreateSessionShuffleSeed());
@@ -383,7 +394,7 @@ export default function ProductFeed() {
         price: feedPrice ?? baseIn.price,
         seller: it.seller || it.sellerUsername || baseIn.seller,
       });
-      return {
+      const merged = {
         ...it,
         feedPrice,
         feedSavings,
@@ -391,6 +402,7 @@ export default function ProductFeed() {
         trustLevel: trust.trustLevel,
         aiConfidence: trust.aiConfidence,
       };
+      return { ...merged, buyerProtection: summarizeBuyerProtection(merged) };
     });
     enriched.sort((a, b) => {
       const aTrend = Number(a.trendingScore ?? a.aiScore?.trendingScore ?? a.aiScore) || 0;
@@ -403,6 +415,16 @@ export default function ProductFeed() {
     });
     return enriched;
   }, [items, feedRankById]);
+
+  const buyerProtectionFeed = useMemo(() => {
+    if (!FEED_BUYER_PROTECTION_CATEGORIES.has(activeCategory)) {
+      return { active: false, items: sortedItems, emptyReason: null };
+    }
+    const filtered = filterListingsByBuyerProtectionMode(sortedItems, buyerProtectionMode);
+    return { active: true, ...filtered };
+  }, [sortedItems, activeCategory, buyerProtectionMode]);
+
+  const catalogItems = buyerProtectionFeed.active ? buyerProtectionFeed.items : sortedItems;
 
   const smartCartItems = useMemo(
     () => smartCartIds
@@ -488,12 +510,12 @@ export default function ProductFeed() {
 
   const dynamicFeed = useMemo(
     () =>
-      buildDynamicFeedSections(sortedItems, {
+      buildDynamicFeedSections(catalogItems, {
         activeCategory,
         sessionSeed: feedSessionSeed,
         remixKey: feedRemixKey,
       }),
-    [sortedItems, activeCategory, feedSessionSeed, feedRemixKey]
+    [catalogItems, activeCategory, feedSessionSeed, feedRemixKey]
   );
 
   const dynamicFeedShownKey = useMemo(() => {
@@ -669,6 +691,21 @@ export default function ProductFeed() {
           </div>
         </section>
       )}
+
+      {FEED_BUYER_PROTECTION_CATEGORIES.has(activeCategory) ? (
+        <BuyerProtectionFilterBar
+          className="feed-bp-filter"
+          mode={buyerProtectionMode}
+          recommendedMode={
+            activeCategory === "sneakers" ? BUYER_PROTECTION_FILTER_MODES.PROTECTED_PICKS : undefined
+          }
+          emptyReason={catalogItems.length === 0 ? buyerProtectionFeed.emptyReason : null}
+          onChange={(mode) => {
+            setBuyerProtectionMode(mode);
+            writeBuyerProtectionFilterMode(mode);
+          }}
+        />
+      ) : null}
 
       <div
         className="feed-category-chips"
@@ -902,6 +939,7 @@ export default function ProductFeed() {
 
                         <div className="meta">
                           <h3 className="title" title={it.title}>{it.title}</h3>
+                          <EbayMoneyBackGuaranteeInline item={it} />
                           <div className="row" style={{ marginTop: 4 }}>
                             <span className="end">Ends {it.endsIn || it.endsAtHuman}</span>
                             <span className="sub">Bids: {it.bids ?? it.bidCount ?? 0}</span>

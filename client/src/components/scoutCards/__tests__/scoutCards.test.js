@@ -1,0 +1,195 @@
+import React from "react";
+import { RARITY_COLORS } from "@savvy/core/intelligence";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import ScoutDealCard from "../ScoutDealCard";
+import SavvyPackOpening, { highestTier, packCountLabel } from "../SavvyPackOpening";
+import ScoutDealDiscoveryResults, { chunkIntoPacks } from "../ScoutDealDiscoveryResults";
+import {
+  PS5_CARD_INTELLIGENCE,
+  WATCH_CARD_INTELLIGENCE,
+} from "../../../fixtures/scoutCardIntelligenceFixtures";
+import { listingToDealIntelligence } from "../../../lib/listingToDealIntelligence";
+
+function liveIntel(overrides = {}) {
+  return listingToDealIntelligence({
+    itemId: "123",
+    title: "Nike Dunk Low",
+    price: 120,
+    itemWebUrl: "https://www.ebay.com/itm/123",
+    trustScore: 65,
+    ...overrides,
+  });
+}
+
+describe("Scout Cards fixtures", () => {
+  test("PS5 fixture is synthetic and has rarity styling", () => {
+    expect(PS5_CARD_INTELLIGENCE.dataOrigin).toBe("synthetic_fixture");
+    expect(RARITY_COLORS[PS5_CARD_INTELLIGENCE.rarity.tier]).toBeDefined();
+  });
+
+  test("watch-style incomplete cost flagged in fixture", () => {
+    expect(WATCH_CARD_INTELLIGENCE.totalCost.complete).toBe(false);
+    expect(WATCH_CARD_INTELLIGENCE.risks?.length).toBeGreaterThan(0);
+  });
+});
+
+describe("ScoutDealCard", () => {
+  test("live listing card shows eBay mark and live disclosure", () => {
+    render(<ScoutDealCard intelligence={liveIntel()} liveListing />);
+    expect(screen.getByLabelText(/eBay marketplace/i)).toBeTruthy();
+    expect(screen.getByText(/Live eBay listing/i)).toBeTruthy();
+  });
+
+  test("live card without sold evidence says Not verified / Insufficient evidence", () => {
+    render(<ScoutDealCard intelligence={liveIntel()} liveListing />);
+    expect(screen.getByText("Not verified")).toBeTruthy();
+    expect(screen.getByText("Insufficient evidence")).toBeTruthy();
+    expect(screen.queryByText("Verified")).toBeNull();
+  });
+
+  test("synthetic sold comps are labeled demo data, never verified", () => {
+    render(<ScoutDealCard intelligence={PS5_CARD_INTELLIGENCE} />);
+    expect(screen.getByText(/Synthetic fixture/i)).toBeTruthy();
+    expect(screen.getAllByText("Demo data").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Verified")).toBeNull();
+  });
+
+  test("rarity treatment class comes from intelligence tier", () => {
+    const { container } = render(<ScoutDealCard intelligence={WATCH_CARD_INTELLIGENCE} />);
+    const tier = WATCH_CARD_INTELLIGENCE.rarity.tier;
+    expect(container.querySelector(`.scout-card-scene--${tier}`)).toBeTruthy();
+  });
+
+  test("flip transfers focus and exposes only the active face controls", () => {
+    render(<ScoutDealCard intelligence={liveIntel()} liveListing />);
+    const card = screen.getByRole("button", { name: /Tap to reveal stats/i });
+    expect(screen.queryByRole("link", { name: "View Deal" })).toBeNull();
+    card.focus();
+    fireEvent.click(card);
+    const back = screen.getByRole("button", { name: /Show card front/i });
+    expect(document.activeElement).toBe(back);
+    expect(screen.getByRole("link", { name: "View Deal" }).href).toBe("https://www.ebay.com/itm/123");
+    fireEvent.click(back);
+    expect(document.activeElement).toBe(card);
+  });
+
+  test("Save calls handler and is hidden when no save action exists", () => {
+    const onSave = jest.fn();
+    const { rerender } = render(<ScoutDealCard intelligence={liveIntel()} liveListing onSave={onSave} />);
+    fireEvent.click(screen.getByRole("button", { name: /Tap to reveal stats/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Watchlist" }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    rerender(<ScoutDealCard intelligence={liveIntel()} liveListing />);
+    expect(screen.queryByRole("button", { name: "Add to Watchlist" })).toBeNull();
+  });
+
+  test("auction without timing data does not claim it ended", () => {
+    const intel = liveIntel({ isAuction: true, secondsRemaining: null });
+    render(<ScoutDealCard intelligence={intel} liveListing />);
+    expect(screen.queryByText(/Auction ended/i)).toBeNull();
+  });
+
+  test("scrolling the front details does not flip the card", () => {
+    render(<ScoutDealCard intelligence={liveIntel({
+      category: "Shoes",
+      localizedAspects: [{ name: "Shoe Size", value: "10" }],
+      shortDescription: "A long listing note that belongs in the scroll area.",
+    })} liveListing />);
+    const details = screen.getByLabelText("Listing details");
+    expect(details.textContent).toMatch(/Shoe size/);
+    expect(details.textContent).toMatch(/Not specified/);
+    fireEvent.wheel(details);
+    expect(screen.queryByRole("link", { name: "View Deal" })).toBeNull();
+  });
+
+  test("auction countdown uses live seconds", () => {
+    const intel = liveIntel({ isAuction: true, secondsRemaining: 600 });
+    render(<ScoutDealCard intelligence={intel} liveListing liveSeconds={125} />);
+    expect(screen.getByText(/Ends 2m 05s/)).toBeTruthy();
+  });
+});
+
+describe("SavvyPackOpening", () => {
+  const cards = [
+    { key: "a", intelligence: liveIntel({ itemId: "a", title: "Card A" }) },
+    { key: "b", intelligence: { ...liveIntel({ itemId: "b", title: "Card B" }), rarity: { tier: "epic" } } },
+  ];
+  const renderCard = (card) => <div data-testid={`card-${card.key}`}>{card.intelligence.listing.title}</div>;
+
+  test("highest tier reflects card intelligence", () => {
+    expect(highestTier(cards)).toBe("epic");
+  });
+
+  test("pack count never calls synthetic fixtures live listings", () => {
+    expect(packCountLabel([{ intelligence: PS5_CARD_INTELLIGENCE }])).toBe("1 demo card");
+    expect(packCountLabel(cards)).toBe("2 live eBay listings");
+  });
+
+  test("sealed pack hides cards until torn; skip animation reveals immediately", () => {
+    const onOpen = jest.fn();
+    render(<SavvyPackOpening cards={cards} skipAnimation onOpen={onOpen} renderCard={renderCard} />);
+    expect(screen.queryByTestId("card-a")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Tear open/i }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("card-a")).toBeTruthy();
+    expect(screen.getByTestId("card-b")).toBeTruthy();
+  });
+
+  test("previously opened pack renders cards without replay", () => {
+    render(<SavvyPackOpening cards={cards} opened renderCard={renderCard} />);
+    expect(screen.queryByRole("button", { name: /Tear open/i })).toBeNull();
+    expect(screen.getByTestId("card-a")).toBeTruthy();
+  });
+});
+
+describe("chunkIntoPacks", () => {
+  test("keeps every listing exactly once in packs of six", () => {
+    const rows = Array.from({ length: 13 }, (_, i) => ({ key: `k${i}` }));
+    const packs = chunkIntoPacks(rows);
+    expect(packs.map((p) => p.cards.length)).toEqual([6, 6, 1]);
+    expect(packs.flatMap((p) => p.cards.map((c) => c.key))).toEqual(rows.map((r) => r.key));
+    expect(chunkIntoPacks(rows, 0).map((p) => p.cards.length)).toEqual([6, 6, 1]);
+  });
+});
+
+describe("Scout discovery regression checks", () => {
+  const entry = {
+    key: "123",
+    item: { itemId: "123", title: "Test PS5", price: 409.95 },
+  };
+  beforeEach(() => localStorage.clear());
+
+  test("Open All is immediate and does not remount an opened, flipped card", () => {
+    render(<ScoutDealDiscoveryResults entries={[entry, entry]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal All" }));
+    fireEvent.click(screen.getByRole("button", { name: /Tap to reveal stats/i }));
+    const link = screen.getByRole("link", { name: "View Deal" });
+    fireEvent.click(screen.getByRole("button", { name: "Reveal All" }));
+    expect(screen.getByRole("link", { name: "View Deal" })).toBe(link);
+  });
+
+  test("a failed Save stays retryable and only success marks it saved", async () => {
+    const save = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<ScoutDealDiscoveryResults entries={[entry]} onSave={save} skipAnimation />);
+    fireEvent.click(screen.getByRole("button", { name: /Tear open/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Tap to reveal stats/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Watchlist" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add to Watchlist" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Add to Watchlist" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "On Watchlist" })).toBeTruthy());
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  test("refresh replaces seller evidence and source URLs on a listing with the same ID", () => {
+    const { rerender } = render(<ScoutDealDiscoveryResults entries={[entry]} skipAnimation />);
+    fireEvent.click(screen.getByRole("button", { name: /Tear open/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Tap to reveal stats/i }));
+    const update = {
+      ...entry, item: { ...entry.item, itemWebUrl: "https://www.ebay.ca/itm/123",
+        sellerUsername: "test-seller", sellerFeedbackPercent: 80, sellerFeedbackCount: 20 },
+    };
+    rerender(<ScoutDealDiscoveryResults entries={[update]} skipAnimation />);
+    expect(screen.getByRole("link", { name: "View Deal" }).href).toBe("https://www.ebay.ca/itm/123");
+    expect(screen.getByText(/Lower positive-feedback percentage/i)).toBeTruthy();
+  });
+});

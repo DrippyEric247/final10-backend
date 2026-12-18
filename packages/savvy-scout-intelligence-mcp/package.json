@@ -1,0 +1,20 @@
+{
+  "name": "@savvy/scout-intelligence-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local read-only Savvy Scout Intelligence MCP for Cursor (no production DB writes).",
+  "type": "module",
+  "bin": {
+    "savvy-scout-intelligence-mcp": "./src/server.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "examples": "node scripts/generate-example-reports.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@savvy/core": "file:../savvy-core",
+    "zod": "^3.24.1"
+  }
+}

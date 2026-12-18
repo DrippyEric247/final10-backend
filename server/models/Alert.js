@@ -27,6 +27,7 @@ const alertSchema = new mongoose.Schema(
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     name: { type: String, required: true },                 // e.g. "iPhone 14 under $500"
     keywords: [{ type: String, trim: true }],               // ["iphone","14","pro"]
+    minPrice: { type: Number },                             // optional floor
     maxPrice: { type: Number },                             // optional cap
     minConfidence: { type: Number, default: 70, min: 0, max: 100 },
     sources: [{ type: String, enum: ['ebay','mercari','facebook','craigslist','other'], default: 'ebay' }],
@@ -73,6 +74,14 @@ alertSchema.methods.matchesAuction = function matchesAuction(auction) {
 
   const bid = Number(auction.currentBid);
   if (
+    this.minPrice != null &&
+    Number.isFinite(Number(this.minPrice)) &&
+    Number.isFinite(bid) &&
+    bid < Number(this.minPrice)
+  ) {
+    return false;
+  }
+  if (
     this.maxPrice != null &&
     Number.isFinite(Number(this.maxPrice)) &&
     Number.isFinite(bid) &&
@@ -107,6 +116,14 @@ alertSchema.methods.explainAuctionMismatch = function explainAuctionMismatch(auc
   if (missing.length) return `keyword_miss:${missing.join(',')}`;
 
   const bid = Number(auction.currentBid);
+  if (
+    this.minPrice != null &&
+    Number.isFinite(Number(this.minPrice)) &&
+    Number.isFinite(bid) &&
+    bid < Number(this.minPrice)
+  ) {
+    return 'below_min_price';
+  }
   if (
     this.maxPrice != null &&
     Number.isFinite(Number(this.maxPrice)) &&

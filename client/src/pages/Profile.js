@@ -430,7 +430,7 @@ const Profile = () => {
     {
       systemKey: "watchlistComplete",
       icon: "⭐",
-      label: "Watchlist",
+      label: "Deal Card Watchlist",
       doThis: "Save 3 items you’re watching",
       actionShort: "Save 3 items",
       rewardLine: "+0.1x",

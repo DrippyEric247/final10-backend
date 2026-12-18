@@ -6,6 +6,13 @@ const PromotionPackage = require('../models/PromotionPackage');
 const PromotionPayment = require('../models/PromotionPayment');
 const User = require('../models/User');
 const { creditSavvy } = require('../services/savvyBalanceService');
+const { ebayBrowseGet } = require('../services/ebayBrowseClient');
+const {
+  applyLiveBrowseItem,
+  applySnapshot,
+  browseItemId,
+  serializeWatch,
+} = require('../lib/dealCardLibrary');
 const auth = require('../middleware/auth');
 
 // Apply auth middleware to all routes
@@ -341,16 +348,17 @@ router.post('/watch/:listingId', async (req, res) => {
     const existing = user.watchlist.find((w) => String(w.listingId) === listingId);
     let savvyAwarded = 0;
     if (!existing) {
-      user.watchlist.push({
+      const created = applySnapshot({
         listingId,
-        title: String(req.body?.title || ''),
-        image: String(req.body?.image || ''),
-        url: String(req.body?.url || ''),
-        sellerId: String(req.body?.sellerId || ''),
+        title: '',
+        image: '',
+        url: '',
+        sellerId: '',
         watchedAt: new Date(),
         mutedOffers: false,
         savvyAwardedAt: new Date(),
-      });
+      }, req.body);
+      user.watchlist.push(created);
       savvyAwarded = WATCH_SAVVY_BONUS;
       await creditSavvy(user, {
         amount: WATCH_SAVVY_BONUS,
@@ -379,6 +387,8 @@ router.post('/watch/:listingId', async (req, res) => {
           /* non-blocking */
         }
       });
+    } else {
+      applySnapshot(existing, req.body);
     }
     await user.save();
 
@@ -406,6 +416,77 @@ router.post('/watch/:listingId', async (req, res) => {
     });
   } catch (error) {
     console.error('Error watching listing:', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+});
+
+router.get('/watchlist', async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).lean();
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    const items = (user.watchlist || []).map(serializeWatch).filter((row) => row.listingId);
+    return res.json({ items });
+  } catch (error) {
+    console.error('Error loading deal card watchlist:', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+});
+
+router.delete('/watch/:listingId', async (req, res) => {
+  try {
+    const listingId = String(req.params.listingId || '').trim();
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    const before = Array.isArray(user.watchlist) ? user.watchlist.length : 0;
+    user.watchlist = (user.watchlist || []).filter((row) => String(row.listingId) !== listingId);
+    if (user.watchlist.length === before) return res.status(404).json({ message: 'Listing is not in watchlist' });
+    await user.save();
+    return res.json({ success: true, listingId });
+  } catch (error) {
+    console.error('Error removing watchlist card:', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+});
+
+router.patch('/watch/:listingId/price-alert', async (req, res) => {
+  try {
+    const listingId = String(req.params.listingId || '').trim();
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    const watch = (user.watchlist || []).find((row) => String(row.listingId) === listingId);
+    if (!watch) return res.status(404).json({ message: 'Listing is not in watchlist' });
+    watch.priceAlert = Boolean(req.body?.enabled);
+    await user.save();
+    return res.json({ success: true, listingId, priceAlert: watch.priceAlert });
+  } catch (error) {
+    console.error('Error updating price alert:', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+});
+
+router.post('/watchlist/refresh', async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    const rows = Array.isArray(user.watchlist) ? user.watchlist.slice(0, 12) : [];
+    for (const row of rows) {
+      const browseId = browseItemId(row.listingId);
+      if (!browseId) continue;
+      try {
+        const item = await ebayBrowseGet(`item/${encodeURIComponent(browseId)}`);
+        const live = applyLiveBrowseItem(row, item);
+        Object.assign(row, live);
+      } catch (error) {
+        if (error?.status === 404) {
+          row.availabilityStatus = 'Ended or sold';
+          row.liveCheckedAt = new Date();
+        }
+      }
+    }
+    await user.save();
+    return res.json({ items: (user.watchlist || []).map(serializeWatch).filter((row) => row.listingId) });
+  } catch (error) {
+    console.error('Error refreshing deal card watchlist:', error);
     return res.status(500).json({ message: 'Server error' });
   }
 });

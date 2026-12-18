@@ -5,6 +5,10 @@ import { evaluateTrustScore, trustScoreInputFromListing } from "../lib/trustScor
 import SavvyRewardBadge from "../components/rewards/SavvyRewardBadge";
 import { groupByBestMove } from "../lib/listingSectionsEngine";
 import ListingSections from "../components/listings/ListingSections";
+import ScoutDealDiscoveryResults from "../components/scoutCards/ScoutDealDiscoveryResults";
+import { readScoutViewPrefs } from "../lib/scoutDealOpenState";
+import { auctionListingStableId, isEndingSoonSniperListing as isSniperItem, selectAuctionScoutResults } from "../lib/auctionScoutVisibility";
+import "../components/scoutCards/scoutCards.css";
 import F10SaveStarCelebration from "../components/F10SaveStarCelebration";
 import { notifyUniversalProgressRefresh } from "../lib/universalBoostProgress";
 import { pushAssistantSignal } from "../lib/assistantSignals";
@@ -93,12 +97,6 @@ function AuctionsPageLead({ subtitle }) {
   );
 }
 
-const isSniperItem = (item) => {
-  const t = Number(item.timeRemaining);
-  const b = Number(item.bidCount);
-  return Number.isFinite(t) && t <= 600 && Number.isFinite(b) && b <= 3;
-};
-
 const toNumber = (value) => {
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
@@ -185,29 +183,6 @@ function rankEntriesByBestMove(items) {
   );
 }
 
-function auctionListingStableId(item) {
-  if (!item) return "";
-  return String(item.id ?? item.itemId ?? item.itemID ?? item.listingId ?? "").trim();
-}
-
-/** Extra guard so the Savvy #1 pick never slips into the free grid if id shapes differ. */
-function auctionListingMatchesExclusive(candidate, exclusive) {
-  if (!candidate || !exclusive) return false;
-  const cId = auctionListingStableId(candidate);
-  const eId = auctionListingStableId(exclusive);
-  if (cId && eId && cId === eId) return true;
-  const ct = String(candidate.title ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, " ");
-  const et = String(exclusive.title ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, " ");
-  if (et.length >= 12 && ct && ct === et) return true;
-  return false;
-}
-
 function buildAuctionCompareRow(item, entry, nowMs, startMs) {
   const t = Number(item.timeRemaining);
   const elapsed = Math.floor((nowMs - startMs) / 1000);
@@ -290,6 +265,7 @@ export default function Auctions() {
   const [searchMarketPending, setSearchMarketPending] = useState(false);
   const [error, setError] = useState("");
   const [marketBanner, setMarketBanner] = useState(null);
+  const [scoutViewPrefs, setScoutViewPrefs] = useState(() => readScoutViewPrefs());
   const [watchlistOnly, setWatchlistOnly] = useState(() => {
     try {
       return new URLSearchParams(window.location.search).get("watchlist") === "1";
@@ -769,10 +745,6 @@ export default function Auctions() {
     [rankedSniperItems]
   );
 
-  const baseVisibleItems = watchlistOnly
-    ? auctionsItemPool.filter((item) => watchlistIds.includes(String(item.id)))
-    : auctionsItemPool;
-
   const auctionsSearchIntent = useMemo(() => {
     if (subTier !== "free") return smartIntent;
     return {
@@ -795,7 +767,7 @@ export default function Auctions() {
     rankedForCompare,
   } = useMemo(() => {
     const intentFilteredItems = filterItemsByIntent(
-      baseVisibleItems,
+      auctionsItemPool,
       auctionsSearchIntent,
       AUCTIONS_INTENT_FIELD_MAP
     );
@@ -826,32 +798,36 @@ export default function Auctions() {
       item: { ...e.item, isSavvyExclusive: idx === 0 },
     }));
 
-    const savvyBestMove = rankedResults[0] ?? null;
-    const paidSeesTopPick = subTier !== "free";
-
-    let publicAuctionResults = paidSeesTopPick ? rankedResults : rankedResults.slice(1);
-
-    if (!paidSeesTopPick && savvyBestMove?.item) {
-      publicAuctionResults = publicAuctionResults.filter(
-        (e) => !auctionListingMatchesExclusive(e.item, savvyBestMove.item)
-      );
-    }
-
-    const visibleItems = paidSeesTopPick
-      ? rankedResults.map((e) => e.item)
-      : publicAuctionResults.map((e) => e.item);
+    // Apply the same entitlement first, then narrow to saved items. A lone
+    // public watchlist item is not itself a new reserved top pick.
+    const displayedResults = selectAuctionScoutResults(rankedResults, { tier: subTier, watchlistOnly, watchlistIds });
+    const visibleItems = displayedResults.map((e) => e.item);
 
     return {
       visibleItems,
       showingFullMarketFallback,
       auctionDisplayGroups: {
-        bestMove: publicAuctionResults.slice(0, 4),
-        worthWatching: publicAuctionResults.slice(4, 9),
+        bestMove: displayedResults.slice(0, 4),
+        worthWatching: displayedResults.slice(4, 9),
         risky: [],
       },
       rankedForCompare: rankedResults,
     };
-  }, [baseVisibleItems, auctionsSearchIntent, auctionsItemPool, subTier]);
+  }, [auctionsItemPool, auctionsSearchIntent, subTier, watchlistIds, watchlistOnly]);
+
+  const auctionScoutEntries = useMemo(
+    () =>
+      rankEntriesByBestMove(visibleItems).map((entry, idx) => {
+        return {
+          key: auctionListingStableId(entry.item),
+          item: entry.item,
+          bestMoveBadge: idx === 0 && entry.item.isSavvyExclusive ? "Best Move" : null,
+        };
+      }),
+    [visibleItems]
+  );
+  const auctionElapsedSec = Math.floor((now - startTime) / 1000);
+  const watchlistKeySet = useMemo(() => new Set(watchlistIds.map(String)), [watchlistIds]);
 
   const compareSessionKey = useMemo(() => {
     const cats = [...(smartIntent.categories || [])].sort().join(",");
@@ -2042,9 +2018,17 @@ export default function Auctions() {
 
       {visibleItems.length === 0 && watchlistOnly && (
         <div style={{ textAlign: "center", marginTop: "20px", marginBottom: "20px" }}>
-          <h3 style={{ color: "#e5e5e5", marginBottom: 6 }}>No saved deals yet</h3>
-          <p style={{ color: "#888", margin: 0 }}>Tap ⭐ Save on any card to add it here.</p>
+          <h3 style={{ color: "#e5e5e5", marginBottom: 6 }}>No saved deals available in this search</h3>
+          <p style={{ color: "#a8a8b8", margin: 0 }}>Try another search or switch to All Deals.</p>
         </div>
+      )}
+
+      {visibleItems.length === 0 && !watchlistOnly && (
+        <p role="status" style={{ textAlign: "center", color: "#a8a8b8", margin: "24px 0" }}>
+          {rankedForCompare.length > 0 && subTier === "free"
+            ? "Only the Savvy+ top pick is available for this search. Try another keyword to see more listings."
+            : "No listings matched this search. Try another keyword or category."}
+        </p>
       )}
 
       {showingFullMarketFallback && visibleItems.length > 0 ? (
@@ -2066,6 +2050,23 @@ export default function Auctions() {
         </div>
       ) : null}
 
+      {visibleItems.length > 0 ? (
+        <ScoutDealDiscoveryResults
+          className="mb-8"
+          entries={auctionScoutEntries}
+          liveTick={auctionElapsedSec}
+          onViewPrefsChange={setScoutViewPrefs}
+          savedKeys={watchlistKeySet}
+          onSave={(item, origin) => {
+            const id = String(item.id ?? "");
+            if (!id) return false;
+            if (!watchlistKeySet.has(id)) return toggleWatchlist(item, origin);
+            return true;
+          }}
+        />
+      ) : null}
+
+      {scoutViewPrefs.viewMode === "list" && visibleItems.length > 0 ? (
       <ListingSections
         groups={auctionDisplayGroups}
         sectionKeys={["bestMove", "worthWatching"]}
@@ -2210,6 +2211,7 @@ export default function Auctions() {
           );
         }}
       />
+      ) : null}
       <style>{`
         @keyframes final10Flash {
           0%, 100% { opacity: 1; text-shadow: 0 0 0 rgba(255,68,68,0); }

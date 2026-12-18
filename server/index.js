@@ -27,6 +27,8 @@ if (process.env.NODE_ENV !== 'production') {
 const { validateCoreEnv, printSecurityStartupReport, isProduction } = require('./config/envValidation');
 console.log(`[startup] boot phase=env_validation NODE_ENV=${process.env.NODE_ENV || 'undefined'} PORT=${process.env.PORT || '(default 8080)'}`);
 validateCoreEnv();
+const { logBestBuyStartupConfig } = require('./config/bestBuyConfig');
+logBestBuyStartupConfig();
 
 const express = require('express');
 const { requestTelemetry } = require('./middleware/requestTelemetry');
@@ -43,6 +45,7 @@ const {
   createCorsMiddleware,
   createOptionsPreflightMiddleware,
   logCorsStartup,
+  buildCorsDiagnosticReport,
   rateLimitConfig,
   cspConfig,
 } = require('./middleware/security');
@@ -93,6 +96,15 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/health', (_req, res) => {
   res.status(200).json(buildLivenessPayload());
+});
+
+app.get('/api/cors/diagnostic', (req, res) => {
+  const { getServerCommitSha } = require('./lib/deploySha');
+  res.status(200).json({
+    backendHost: req.get('host') || null,
+    serverCommitSha: getServerCommitSha() || null,
+    ...buildCorsDiagnosticReport(req.headers.origin),
+  });
 });
 
 console.log(`[startup] boot phase=early_listen port=${PORT} host=0.0.0.0`);
@@ -155,6 +167,7 @@ const limiter = rateLimit({
     req.path.startsWith('/health/') ||
     req.path === '/api/health' ||
     req.path.startsWith('/api/health/') ||
+    req.path === '/api/cors/diagnostic' ||
     req.path.startsWith('/analytics') ||
     isAuthMeRequest(req) ||
     rateLimitSkipDev(req),
@@ -226,6 +239,7 @@ const partyRoutes = require('./routes/parties');
 const subscribeRoutes = require('./routes/subscribe');
 const flipRewardsRoutes = require('./routes/flipRewards');
 const marketValueRoutes = require('./routes/marketValue');
+const savvyMarketRoutes = require('./routes/savvyMarketRoutes');
 const analyticsIngestRoutes = require('./routes/analyticsIngest');
 const notificationsRoutes = require('./routes/notifications');
 const { runSavvyScoutAlertScan } = require('./services/savvyScoutAlertScanner');
@@ -250,6 +264,30 @@ try {
   process.exit(1);
 }
 
+try {
+  const { verifySavvyWatchHandlers } = require('./services/savvyWatchHandlerCheck');
+  verifySavvyWatchHandlers({ failOnError: false });
+  console.log('[startup] boot phase=savvy_watch_handlers_ok');
+} catch (swErr) {
+  console.warn('[startup] Savvy Watch handler check warning:', swErr?.message || swErr);
+}
+
+try {
+  const { verifySavvyPredictionsHandlers } = require('./services/savvyPredictionsHandlerCheck');
+  verifySavvyPredictionsHandlers({ failOnError: false });
+  console.log('[startup] boot phase=savvy_predictions_handlers_ok');
+} catch (spErr) {
+  console.warn('[startup] Savvy Predictions handler check warning:', spErr?.message || spErr);
+}
+
+try {
+  const { verifySavvyCoreHandlers } = require('./services/savvyCore/savvyCoreHandlerCheck');
+  verifySavvyCoreHandlers({ failOnError: false });
+  console.log('[startup] boot phase=savvy_core_handlers_ok');
+} catch (scErr) {
+  console.warn('[startup] Savvy Core handler check warning:', scErr?.message || scErr);
+}
+
 auditStartup({
   nodeEnv: process.env.NODE_ENV || 'development',
   port: process.env.PORT || 8080,
@@ -263,6 +301,15 @@ app.use('/api/perk-machine', require('./routes/perkMachineRoutes'));
 app.use('/api/inventory', require('./routes/inventoryRoutes'));
 app.use('/api/scout-flight', require('./routes/scoutFlightRoutes'));
 app.use('/api/events', require('./routes/eventsRoutes'));
+app.use('/api/savvy-watch', require('./routes/savvyWatchRoutes'));
+app.use('/api/savvy-predictions', require('./routes/savvyPredictionsRoutes'));
+app.use('/api/savvy-core', require('./routes/savvyCoreRoutes'));
+app.use('/api/savvy-core-proof', require('./routes/savvyCoreProofRoutes'));
+app.use('/api/savvytrip-core', require('./routes/savvyTripCoreRoutes'));
+app.use('/api/savvytrip-core-proof', require('./routes/savvyTripAppProofRoutes'));
+const tripPlannerRoutes = require('./routes/tripPlannerRoutes');
+app.use('/api/savvytrip/planner', tripPlannerRoutes.savvytrip);
+app.use('/api/final10/trip-essentials', tripPlannerRoutes.final10);
 app.use('/api/scout-support', require('./routes/scoutSupportRoutes'));
 app.use('/api/eggs', require('./routes/eggExchangeRoutes'));
 app.use('/api/egg-camo', require('./routes/eggCamoRoutes'));
@@ -293,10 +340,12 @@ app.use('/api/project-alerts', projectAlertsRoutes);
 app.use('/api/build-wars', buildWarsRoutes);
 app.use("/api/ebay", ebayRoutes);
 app.use('/api/ebay-auth', ebayAuthRoutes);
+app.use('/api/best-buy-integration', require('./routes/bestBuyIntegrationRoutes'));
 app.use('/api/mcp', mcpRoutes);
 app.use('/api/promo-codes', promoCodeRoutes);
 app.use('/api/easter-eggs', easterEggRoutes);
 app.use('/api/promotions', promotionRoutes);
+app.use('/api/deal-cards', require('./routes/dealCards'));
 app.use('/api/bug-reports', bugReportRoutes);
 app.use('/api/shield', shieldRoutes);
 app.use('/final10', shieldEnforcementRouter);
@@ -367,7 +416,9 @@ app.use('/api/parties', partyRoutes);
 app.use('/api/subscribe', subscribeRoutes);
 app.use('/api/flip-rewards', flipRewardsRoutes);
 app.use('/api/market-value', marketValueRoutes);
+app.use('/api/savvy-market', savvyMarketRoutes);
 app.use('/api/analytics', analyticsIngestRoutes);
+app.use('/api/universe-demo', require('./routes/universeDemoAnalytics'));
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/scout-missions', require('./routes/scoutMissions'));
 app.use('/api/contracts', require('./routes/contractsRoutes'));
@@ -557,6 +608,9 @@ async function onMongoConnected() {
     });
   });
   console.log('⏰ Alert email retry worker enabled (every 2m, distributed lease).');
+
+  const { startSavvyMarketBackground } = require('./services/savvyMarket/bootstrap');
+  startSavvyMarketBackground({ cron, withJobLease });
 
   if (
     isProduction() &&

@@ -18,7 +18,8 @@ export const DEAL_PHILOSOPHY_LANES = Object.freeze({
     key: 'quickSnipes',
     step: 2,
     philosophy: 'You Find It Yourself',
-    helperText: 'Jump into live opportunities before someone else does.',
+    helperText:
+      'Browse live eBay listings first — buyer protection and seller signals stay on every card. Best Move (Beta) is optional while Savvy Scout market intelligence develops.',
   },
   auctions: {
     key: 'auctions',

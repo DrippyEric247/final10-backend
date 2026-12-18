@@ -33,6 +33,11 @@ async function getTrendingItems(category = 'all', limit = 20) {
 }
 
 // GET CATEGORIES
+async function getCategoryAspects(categoryId) {
+  const { data } = await api.get('/ebay/browse/aspects', { params: { categoryId } });
+  return data;
+}
+
 async function getCategories() {
   const { data } = await api.get(`/ebay/categories`);
   return data;
@@ -60,6 +65,7 @@ const ebayService = {
   getFinal10,
   getTrendingItems,
   getCategories,
+  getCategoryAspects,
   getConnectionStatus,
   getConnectLink,
   placeBid,

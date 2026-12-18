@@ -176,6 +176,30 @@
 .f10-powerbar-middle {
   min-width: 0;
   position: relative;
+  padding-top: 18px;
+}
+
+.f10-powerbar-active-label {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #fdf2f8;
+  text-shadow:
+    0 0 14px rgba(244, 114, 182, 0.85),
+    0 0 22px rgba(167, 139, 250, 0.55);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: left 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.f10-powerbar-cap-mark {
+  margin-left: 2px;
+  color: #f9a8d4;
+  font-size: 11px;
 }
 
 .f10-powerbar-track {
@@ -193,10 +217,18 @@
   width: 0%;
   border-radius: 999px;
   transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-  background: linear-gradient(90deg, rgba(139, 92, 246, 0.95), rgba(56, 189, 248, 0.92), rgba(251, 191, 36, 0.94));
+  background: linear-gradient(90deg, #7c3aed 0%, #a855f7 42%, #ec4899 78%, #f472b6 100%);
   background-size: 200% 100%;
   animation: f10-ubp-flow 4.3s ease-in-out infinite;
-  box-shadow: 0 0 18px rgba(251, 191, 36, 0.22);
+  box-shadow:
+    0 0 16px rgba(168, 85, 247, 0.55),
+    0 0 28px rgba(236, 72, 153, 0.35);
+}
+
+.f10-powerbar--boosted .f10-powerbar-fill {
+  box-shadow:
+    0 0 20px rgba(236, 72, 153, 0.75),
+    0 0 36px rgba(168, 85, 247, 0.55);
 }
 
 .f10-powerbar-glint {
@@ -209,27 +241,8 @@
   pointer-events: none;
 }
 
-.f10-powerbar-progress-label {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  color: rgba(248, 250, 252, 0.95);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
-  white-space: nowrap;
-}
-
 .f10-powerbar-motivation {
-  margin-top: 6px;
-  text-align: center;
-  font-size: 10px;
-  color: rgba(148, 163, 184, 0.92);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  font-weight: 700;
+  display: none;
 }
 
 .f10-powerbar-gain,
@@ -362,7 +375,7 @@
 }
 
 .f10-universal-boost-bar.f10-ubp--violet .f10-powerbar-fill {
-  background: linear-gradient(90deg, rgba(139, 92, 246, 0.9), rgba(167, 139, 250, 0.85), rgba(253, 224, 71, 0.75));
+  background: linear-gradient(90deg, #6d28d9 0%, #a855f7 45%, #ec4899 100%);
   background-size: 200% 100%;
 }
 
@@ -371,7 +384,7 @@
 }
 
 .f10-universal-boost-bar.f10-ubp--green .f10-powerbar-fill {
-  background: linear-gradient(90deg, rgba(34, 197, 94, 0.85), rgba(52, 211, 153, 0.9), rgba(253, 224, 71, 0.8));
+  background: linear-gradient(90deg, #7c3aed 0%, #c026d3 50%, #f472b6 100%);
   background-size: 200% 100%;
 }
 
@@ -380,7 +393,7 @@
 }
 
 .f10-universal-boost-bar.f10-ubp--cyan .f10-powerbar-fill {
-  background: linear-gradient(90deg, rgba(6, 182, 212, 0.85), rgba(34, 211, 238, 0.88), rgba(167, 139, 250, 0.75));
+  background: linear-gradient(90deg, #6d28d9 0%, #a855f7 40%, #f472b6 100%);
   background-size: 200% 100%;
 }
 
@@ -389,7 +402,7 @@
 }
 
 .f10-universal-boost-bar.f10-ubp--amber .f10-powerbar-fill {
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.9), rgba(253, 224, 71, 0.92), rgba(244, 114, 182, 0.65));
+  background: linear-gradient(90deg, #7c3aed 0%, #db2777 55%, #f9a8d4 100%);
   background-size: 200% 100%;
 }
 
@@ -398,7 +411,7 @@
 }
 
 .f10-universal-boost-bar.f10-ubp--emerald .f10-powerbar-fill {
-  background: linear-gradient(90deg, rgba(16, 185, 129, 0.88), rgba(52, 211, 153, 0.85), rgba(253, 224, 71, 0.78));
+  background: linear-gradient(90deg, #7c3aed 0%, #a855f7 42%, #ec4899 100%);
   background-size: 200% 100%;
 }
 
@@ -407,12 +420,12 @@
 }
 
 .f10-universal-boost-bar.f10-ubp--rose .f10-powerbar-fill {
-  background: linear-gradient(90deg, rgba(244, 63, 94, 0.75), rgba(251, 113, 133, 0.85), rgba(253, 224, 71, 0.82));
+  background: linear-gradient(90deg, #8b5cf6 0%, #f472b6 55%, #fb7185 100%);
   background-size: 200% 100%;
 }
 
 .f10-universal-boost-bar.f10-ubp--neutral .f10-powerbar-fill {
-  background: linear-gradient(90deg, rgba(148, 163, 184, 0.5), rgba(167, 139, 250, 0.75), rgba(253, 224, 71, 0.85));
+  background: linear-gradient(90deg, #7c3aed 0%, #a855f7 42%, #ec4899 78%, #f472b6 100%);
   background-size: 200% 100%;
 }
 
