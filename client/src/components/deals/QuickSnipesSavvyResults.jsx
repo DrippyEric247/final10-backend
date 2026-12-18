@@ -836,7 +836,9 @@ export default function QuickSnipesSavvyResults({
         </div>
       ) : null}
 
-      <div className="qscc-trending-strip space-y-4 mb-8">
+      <details className="savvy-hunt-secondary mb-6">
+        <summary>Savvy Radar</summary>
+      <div className="qscc-trending-strip space-y-4 mb-8 mt-4">
         <div className="text-xs font-black tracking-[0.2em] text-fuchsia-200/90 uppercase">Savvy radar</div>
         <TrendingRow title="Trending sneaker hunts" chips={TRENDING_SNEAKERS} runHunt={runHunt} />
         <TrendingRow title="Trending tech" chips={TRENDING_TECH} runHunt={runHunt} />
@@ -846,12 +848,15 @@ export default function QuickSnipesSavvyResults({
         </div>
         <TrendingRow title="Trending collectibles" chips={TRENDING_COLLECTIBLES} runHunt={runHunt} />
       </div>
+      </details>
 
-      <div className="qscc-savvy-header flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 mb-8">
+      <details className="savvy-hunt-secondary mb-6">
+        <summary>Scout report</summary>
+      <div className="qscc-savvy-header flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 mb-4 mt-4">
         <div>
           <p className="text-xs font-black tracking-[0.22em] text-cyan-300/90 uppercase mb-2">
             Savvy Scout Report
-            {mode === 'best_move' ? ' · ⭐ Best Move (Beta)' : mode === 'auction' ? ' · 🔨 Auctions' : ' · 🛒 Buy It Now'}
+            {mode === 'best_move' ? ' · ⭐ Best Move (Beta)' : mode === 'auction' ? ' · 🔨 Auctions' : mode === 'all' ? ' · All listings' : ' · 🛒 Buy It Now'}
           </p>
           <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight uppercase">
             {SAVVY_SCOUT.shortTitle} found{' '}
@@ -879,11 +884,12 @@ export default function QuickSnipesSavvyResults({
             </label>
           ) : (
             <span className="qscc-savvy-pill qscc-savvy-pill--cyan">
-              {mode === 'auction' ? '🔨 Auctions only' : '🛒 Buy It Now only'}
+              {mode === 'auction' ? '🔨 Auctions only' : mode === 'all' ? 'All listings' : '🛒 Buy It Now only'}
             </span>
           )}
         </div>
       </div>
+      </details>
 
       {resultsStale ? (
         <p className="mb-4 text-xs text-amber-200">These results are from an earlier search and may not be current.</p>

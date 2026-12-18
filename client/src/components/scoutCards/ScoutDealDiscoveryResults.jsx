@@ -223,7 +223,7 @@ export default function ScoutDealDiscoveryResults({
           List view
         </button>
         <button type="button" onClick={handleOpenAll}>
-          Open all
+          Reveal All
         </button>
         <label className="scout-discovery__skip">
           <input

@@ -15,6 +15,11 @@ describe('dealSearchMode launch defaults', () => {
     expect(listingModeForSearchMode('buy_now')).toBe('buy_now');
     expect(listingModeForSearchMode('auction')).toBe('auction');
     expect(listingModeForSearchMode('best_move')).toBe('mixed');
+    expect(listingModeForSearchMode('all')).toBe('mixed');
+  });
+
+  test('includes all listings alongside auctions and buy it now', () => {
+    expect(DEAL_SEARCH_MODES).toContain('all');
   });
 
   test('keeps experimental best move in allowed modes', () => {

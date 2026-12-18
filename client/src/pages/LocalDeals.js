@@ -68,7 +68,6 @@ import {
   listingKey,
   useServerListingRanks,
 } from '../lib/serverListingRanking';
-import DealSearchModeSelector from '../components/deals/DealSearchModeSelector';
 import DealPhilosophyBanner from '../components/navigation/DealPhilosophyBanner';
 import { listingModeForSearchMode, readPersistedSearchMode, writePersistedSearchMode } from '../lib/dealSearchMode';
 import {
@@ -85,6 +84,14 @@ import {
 } from '../lib/buyerProtectionPrefs';
 import '../styles/QuickSnipesCommandCenter.css';
 import CustomizeYourHunt, { emptySelections } from '../components/deals/CustomizeYourHunt';
+import {
+  SavvyHuntSearch,
+  SavvyHuntCustomize,
+  SavvyHuntSearching,
+  SavvyHuntDelivery,
+} from '../components/deals/SavvyHuntExperience';
+import { composeSavvyHunt, inferHuntCategory } from '../lib/savvyHuntQuestions';
+import { huntCategoryById } from '../lib/huntCatalog';
 
 /** Survives React Strict Mode remounts so `?q=` hydration does not double-consume boosts. */
 let __localDealsLastInitUrlKey = null;
@@ -125,6 +132,10 @@ const LocalDeals = () => {
   const [openHuntId, setOpenHuntId] = useState('');
   const [huntSelections, setHuntSelections] = useState(() => emptySelections());
   const [huntConstraints, setHuntConstraints] = useState(null);
+  const [huntStage, setHuntStage] = useState('search');
+  const [huntIntent, setHuntIntent] = useState('browsing');
+  const [showAdvancedHunt, setShowAdvancedHunt] = useState(false);
+  const [packSoundOn, setPackSoundOn] = useState(false);
   const [buyerProtectionMode, setBuyerProtectionMode] = useState(() =>
     initialBuyerProtectionMode({ query: '', category: '' })
   );
@@ -156,12 +167,6 @@ const LocalDeals = () => {
   const quickSnipesBoostTier = getTierForQuickSnipesBoost();
   const tierInfo = getAdvantageTier(subscriptionTier);
   const tierLabel = isBetaTester() ? FOUNDING_TESTER_BADGE : tierInfo.label;
-  const boostedCap = getBestMoveBoostedCap(quickSnipesBoostTier);
-  const boostedRemaining = Number.isFinite(boostedCap)
-    ? Math.max(0, boostedCap - boostedUsed)
-    : Number.POSITIVE_INFINITY;
-  const hasBoostedPower = boostedRemaining > 0;
-
   useEffect(() => {
     const bump = () => bumpTier();
     window.addEventListener('f10:subscription-tier-updated', bump);
@@ -225,6 +230,7 @@ const LocalDeals = () => {
       }
       setPendingBoostQuery(q);
       setBoostExhaustedOpen(true);
+      setHuntStage('customize');
     }
   };
 
@@ -249,6 +255,7 @@ const LocalDeals = () => {
     if (!keepConstraints) setHuntConstraints(null);
     const q = String(raw || '').trim();
     if (!q) return;
+    setHuntStage('hunting');
     if (mode === 'best_move') {
       runBoostedSearch(q, { preserveCategory, loadingMessage });
     } else {
@@ -290,6 +297,7 @@ const LocalDeals = () => {
 
     searchInputUserEditedRef.current = false;
     setSearchInput(q);
+    setHuntStage('hunting');
     if (mode === 'best_move') {
       void tryConsumeBoostedCredit().then((allowed) => {
         if (allowed) {
@@ -301,6 +309,7 @@ const LocalDeals = () => {
         } else {
           setPendingBoostQuery(q);
           setBoostExhaustedOpen(true);
+          setHuntStage('customize');
         }
       });
     } else {
@@ -772,6 +781,58 @@ const LocalDeals = () => {
     ? sellerTrustEvidenceSummary(buildSellerTrustEvidence(heroItem))
     : 'Seller —';
 
+  useEffect(() => {
+    if (huntStage !== 'hunting') return undefined;
+    if (!query) return undefined;
+    if (listings.isFetching || listings.isLoading) return undefined;
+    if (!listings.isFetched && !listings.error) return undefined;
+    if (needsExternalFallback && externalFallbackQuery.isFetching) return undefined;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (listings.error || visibleItems.length === 0 || reduceMotion) {
+      setHuntStage('results');
+      return undefined;
+    }
+    setHuntStage('delivery');
+    return undefined;
+  }, [
+    huntStage,
+    query,
+    listings.isFetching,
+    listings.isLoading,
+    listings.isFetched,
+    listings.error,
+    needsExternalFallback,
+    externalFallbackQuery.isFetching,
+    visibleItems.length,
+  ]);
+
+  const finishDelivery = useCallback(() => {
+    setHuntStage('results');
+  }, []);
+
+  const beginCustomize = (raw) => {
+    const q = String(raw || '').trim();
+    if (!q) return;
+    setSearchInput(q);
+    const inferred = inferHuntCategory(q);
+    if (inferred) setOpenHuntId(inferred.id);
+    setShowAdvancedHunt(false);
+    setHuntStage('customize');
+  };
+
+  const launchGuidedHunt = () => {
+    const chosen = (openHuntId && huntCategoryById(openHuntId)) || inferHuntCategory(searchInput);
+    const built = composeSavvyHunt(searchInput, chosen, huntSelections);
+    if (!built.q) return;
+    setHuntConstraints(built);
+    executeSearch(built.q, {
+      preserveCategory: true,
+      keepConstraints: true,
+      loadingMessage: 'Savvy Scout is hunting…',
+      source: 'savvy_hunt',
+    });
+  };
+
   const launchCustomHunt = (built, category) => {
     setHuntConstraints(built);
     executeSearch(built.q, {
@@ -796,69 +857,93 @@ const LocalDeals = () => {
   return (
     <div className="min-h-screen pt-20 qscc-page">
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        <motion.header initial={{ opacity: 0, y: -14 }} animate={{ opacity: 1, y: 0 }} className="text-center">
-          <DealPhilosophyBanner lane="quickSnipes" className="text-left max-w-3xl mx-auto mb-4" />
-          <h1 className="text-4xl sm:text-5xl font-black text-white tracking-tight">Deal Card Command Center</h1>
-          <p className="text-gray-300 mt-2 max-w-3xl mx-auto">
-            Live marketplace discovery comes first — every legitimate listing that matches your hunt. Best Move (Beta) is optional while Savvy Scout builds market intelligence in the background.
-          </p>
-        </motion.header>
-
-        <div className="qscc-glass rounded-2xl p-4 sm:p-6">
-          <GlobalSmartSearch scope="quick-snipes" listLoading={Boolean(hasSearchContext && listings.isLoading)} />
-          <div className="mt-4 qscc-search-stack">
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => {
-                searchInputUserEditedRef.current = true;
-                setSearchInput(e.target.value);
-              }}
-              onKeyDown={(e) => e.key === 'Enter' && executeSearch(searchInput)}
-              placeholder="Search for your next snipe..."
-              aria-label="Search deals"
-              className="qscc-search-input"
-            />
-            <div className="qscc-search-controls">
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                aria-label="Category"
-                className="qscc-search-category"
-              >
-                <option value="">Category ▼</option>
-                <option value="electronics">Electronics</option>
-                <option value="collectibles">Collectibles</option>
-                <option value="fashion">Fashion</option>
-                <option value="tools">Tools</option>
-              </select>
-              <DealSearchModeSelector mode={mode} onChange={handleSearchModeChange} />
+        {huntStage === 'search' ? (
+          <SavvyHuntSearch
+            value={searchInput}
+            onChange={(value) => {
+              searchInputUserEditedRef.current = true;
+              setSearchInput(value);
+            }}
+            onSubmit={() => beginCustomize(searchInput)}
+            onCategory={(category) => {
+              setOpenHuntId(category.id);
+              setSearchInput((prev) => prev.trim() || category.browseQuery);
+              setShowAdvancedHunt(false);
+              setHuntStage('customize');
+            }}
+          />
+        ) : null}
+        {huntStage === 'customize' ? (
+          <SavvyHuntCustomize
+            query={searchInput}
+            categoryId={openHuntId || inferHuntCategory(searchInput)?.id || ''}
+            selections={huntSelections}
+            onSelectionsChange={setHuntSelections}
+            intent={huntIntent}
+            onIntentChange={setHuntIntent}
+            mode={mode}
+            onModeChange={handleSearchModeChange}
+            showAdvanced={showAdvancedHunt}
+            onToggleAdvanced={() => setShowAdvancedHunt((open) => !open)}
+            onSkip={() => {
+              setHuntConstraints(null);
+              executeSearch(searchInput, { preserveCategory: false, source: 'savvy_hunt_skip' });
+            }}
+            onHunt={launchGuidedHunt}
+          />
+        ) : null}
+        {huntStage === 'hunting' ? <SavvyHuntSearching query={query || searchInput} /> : null}
+        {huntStage === 'delivery' ? (
+          <SavvyHuntDelivery
+            listingCount={visibleItems.length}
+            soundOn={packSoundOn}
+            onDone={finishDelivery}
+            onSkip={finishDelivery}
+          />
+        ) : null}
+        {huntStage === 'results' ? (
+          <div className="savvy-hunt-results__bar">
+            <div>
+              <p className="savvy-hunt__kicker">The Savvy Hunt</p>
+              <h2 className="text-2xl font-black text-white">{query}</h2>
+              {(huntIntent === 'reselling' || huntIntent === 'restoration') ? (
+                <p className="text-sm text-violet-100 mt-1">
+                  Resale notes appear when sold evidence exists. Listings stay in the hunt without a market study.
+                </p>
+              ) : null}
+            </div>
+            <div className="savvy-hunt-results__actions">
+              <label className="text-xs text-slate-300 inline-flex items-center gap-2">
+                <input type="checkbox" checked={packSoundOn} onChange={(event) => setPackSoundOn(event.target.checked)} />
+                Pack sound
+              </label>
+              <button type="button" className="savvy-hunt__ghost" onClick={() => setHuntStage('customize')}>Edit hunt</button>
               <button
                 type="button"
-                onClick={() => executeSearch(searchInput)}
-                disabled={!searchInput.trim() || listings.isLoading}
-                className={`qscc-search-launch ${mode === 'best_move' && hasBoostedPower ? 'qscc-search-launch--boosted' : 'qscc-search-launch--normal'}`}
+                className="savvy-hunt__ghost"
+                onClick={() => {
+                  setQuery('');
+                  setSearchInput('');
+                  setCategoryId('');
+                  setHuntConstraints(null);
+                  setOpenHuntId('');
+                  setHuntStage('search');
+                }}
               >
-                {listings.isLoading ? 'Scanning...' : '🚀 Launch Hunt'}
+                Start another hunt
               </button>
             </div>
           </div>
-          <div className="mt-3 text-xs text-slate-300">
-            <span className="f10-best-move-usage">{formatBestMoveUsageLine(quickSnipesBoostTier)}</span>
-            <span className="mx-2 opacity-50">·</span>
-            ⚡ {tierLabel} · {effectiveMultiplier.toFixed(2)}× Savvy earnings multiplier
-          </div>
-          {getBestMoveUpgradePrompt(quickSnipesBoostTier) ? (
-            <p className="f10-best-move-upgrade-hint">{getBestMoveUpgradePrompt(quickSnipesBoostTier)}</p>
-          ) : null}
-        </div>
+        ) : null}
 
-        {mode === 'best_move' && !hasSearchContext ? (
+        {huntStage === 'results' && mode === 'best_move' && !hasSearchContext ? (
           <section className="qscc-glass rounded-2xl p-6 text-center text-slate-300">
             Run a hunt to compare the best auction and the best Buy It Now opportunity.
           </section>
         ) : null}
-        {mode !== 'best_move' ? (
+        {huntStage === 'results' && mode !== 'best_move' ? (
+        <details className="savvy-hunt-secondary">
+          <summary>Live listing spotlight</summary>
         <section className="qscc-live-hero">
           {heroItem ? (
             <>
@@ -912,8 +997,20 @@ const LocalDeals = () => {
             </div>
           )}
         </section>
+        </details>
         ) : null}
 
+        {huntStage === 'results' ? (
+        <details className="savvy-hunt-secondary">
+          <summary>Savvy Radar, reports, and the full hunt editor</summary>
+          <div className="mt-4 space-y-8">
+          <DealPhilosophyBanner lane="quickSnipes" className="text-left" />
+          <GlobalSmartSearch scope="quick-snipes" listLoading={Boolean(hasSearchContext && listings.isLoading)} />
+          <p className="text-xs text-slate-300">
+            <span key={boostedUsed} className="f10-best-move-usage">{formatBestMoveUsageLine(quickSnipesBoostTier)}</span>
+            <span className="mx-2 opacity-50">·</span>
+            ⚡ {tierLabel} · {effectiveMultiplier.toFixed(2)}× Savvy earnings multiplier
+          </p>
         <CustomizeYourHunt
           mode={mode}
           onModeChange={handleSearchModeChange}
@@ -930,9 +1027,12 @@ const LocalDeals = () => {
           }}
           onHunt={launchCustomHunt}
         />
+          </div>
+        </details>
+        ) : null}
 
         <section ref={lanesRef} className="space-y-4">
-          {hasSearchContext && buyerProtectionActive ? (
+          {huntStage === 'results' && hasSearchContext && buyerProtectionActive ? (
             <BuyerProtectionFilterBar
               mode={buyerProtectionMode}
               recommendedMode={BUYER_PROTECTION_FILTER_MODES.PROTECTED_PICKS}
@@ -945,7 +1045,7 @@ const LocalDeals = () => {
               }}
             />
           ) : null}
-          {hasSearchContext ? (
+          {huntStage === 'results' && hasSearchContext ? (
             <QuickSnipesSavvyResults
               loading={Boolean(listings.isLoading || (needsExternalFallback && externalFallbackQuery.isLoading))}
               items={visibleItems}
@@ -968,6 +1068,10 @@ const LocalDeals = () => {
           ) : null}
         </section>
 
+        {huntStage === 'results' ? (
+        <details className="savvy-hunt-secondary">
+          <summary>Market notes</summary>
+          <div className="mt-4 space-y-6">
         <section className="qscc-glass rounded-2xl p-5 sm:p-6">
           <h3 className="text-2xl font-black text-white mb-4">{SCOUT_LABELS.opportunities}</h3>
           <div className="grid gap-3 md:grid-cols-2">
@@ -998,22 +1102,25 @@ const LocalDeals = () => {
           </AnimatePresence>
           <p className="text-sm text-slate-200 mt-2">Tap to launch this hunt instantly.</p>
         </section>
+          </div>
+        </details>
+        ) : null}
 
-        {!hasSearchContext && !listings.isLoading ? (
+        {huntStage === 'results' && !hasSearchContext && !listings.isLoading ? (
           <EmptyState
             title="Pick a hunt to start"
             description="Choose a category shortcut or type a query — we’ll scan live lanes for Quick Snipes."
             className="text-left items-stretch qscc-glass border-slate-600/40"
           />
         ) : null}
-        {listings.isLoading && hasSearchContext && visibleItems.length === 0 ? (
+        {huntStage === 'results' && listings.isLoading && hasSearchContext && visibleItems.length === 0 ? (
           <LoadingState
             variant="inline"
             label={huntLaneLoadingMessage || 'Scanning live market lanes…'}
             className="text-left items-stretch qscc-glass border-slate-600/40"
           />
         ) : null}
-        {listings.error ? (
+        {huntStage === 'results' && listings.error ? (
           <ErrorState
             title="Market search unavailable"
             description="We couldn’t reach listings right now. Check your connection or try again."
@@ -1023,7 +1130,7 @@ const LocalDeals = () => {
             className="text-left items-stretch"
           />
         ) : null}
-        {!listings.isLoading && !listings.error && hasSearchContext && visibleItems.length === 0 && !fallbackBestMove && !externalFallbackQuery.isLoading ? (
+        {huntStage === 'results' && !listings.isLoading && !listings.error && hasSearchContext && visibleItems.length === 0 && !fallbackBestMove && !externalFallbackQuery.isLoading ? (
           <div className="qscc-glass border border-slate-600/40 rounded-2xl p-5 sm:p-6 space-y-4">
             <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-4">
               <div className="text-xs font-black tracking-[0.2em] uppercase text-amber-200 mb-2">Savvy Scout scanning</div>
@@ -1113,7 +1220,7 @@ const LocalDeals = () => {
           </div>
         ) : null}
 
-        <div className="fixed bottom-5 right-5 z-40 max-w-sm">
+        {huntStage === 'results' ? <div className="fixed bottom-5 right-5 z-40 max-w-sm">
           <AnimatePresence mode="wait">
             <motion.div
               key={`${activityIndex}-${liveActivities[activityIndex]}`}
@@ -1125,7 +1232,7 @@ const LocalDeals = () => {
               🚨 {liveActivities[activityIndex]}
             </motion.div>
           </AnimatePresence>
-        </div>
+        </div> : null}
       </div>
     </div>
   );
