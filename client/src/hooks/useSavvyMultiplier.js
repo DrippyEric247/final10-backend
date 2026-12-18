@@ -104,11 +104,32 @@ export function useSavvyMultiplier(options = {}) {
     const onEvents = () => void refresh();
     window.addEventListener(LIVE_EVENTS_HUB_UPDATED, onEvents);
     window.addEventListener('f10:subscription-tier-updated', onEvents);
+    window.addEventListener('f10-universal-progress-refresh', onEvents);
+    window.addEventListener('f10-power-core-updated', onEvents);
     return () => {
       window.removeEventListener(LIVE_EVENTS_HUB_UPDATED, onEvents);
       window.removeEventListener('f10:subscription-tier-updated', onEvents);
+      window.removeEventListener('f10-universal-progress-refresh', onEvents);
+      window.removeEventListener('f10-power-core-updated', onEvents);
     };
   }, [user?.id, fromUser, refreshEvents, refresh]);
+
+  useEffect(() => {
+    if (!refreshEvents || !user?.id) return undefined;
+    const expiries = (remote?.specialMultipliers || [])
+      .map((row) => row?.expiresAt)
+      .filter(Boolean)
+      .map((iso) => new Date(iso).getTime())
+      .filter((ms) => Number.isFinite(ms) && ms > Date.now());
+    if (!expiries.length) return undefined;
+    const next = Math.min(...expiries);
+    const delay = Math.max(0, next - Date.now()) + 80;
+    const timer = window.setTimeout(() => {
+      sharedCache = null;
+      void refresh();
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [remote, refreshEvents, refresh, user?.id]);
 
   const state = useMemo(() => {
     if (remote) return remote;

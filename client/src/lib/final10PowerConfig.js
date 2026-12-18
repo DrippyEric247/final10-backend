@@ -82,9 +82,9 @@ export const POWER_TIERS = [
 export const POWER_UX = {
   /** Native tooltip on the power readout */
   BAR_TOOLTIP:
-    "Power Multiplier — Battle Pass progress and egg bonuses. Separate from your Savvy earnings multiplier.",
+    "Your active Savvy earnings multiplier — same value shown in Savvy Wallet and deal rewards.",
   /** Always-visible one-liner under the bar */
-  BAR_HINT_LINE: "Power Multiplier — climb tiers with activity",
+  BAR_HINT_LINE: "Savvy Multiplier — synced with perks, eggs, and live events",
   /** Shown as “1.5x — You're Active” */
   TIER_TAGLINE_BY_KEY: {
     base: "Keep going",
