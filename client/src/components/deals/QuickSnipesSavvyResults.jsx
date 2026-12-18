@@ -633,11 +633,17 @@ export default function QuickSnipesSavvyResults({
   }, [showAllSnipes]);
 
   const ranked = useMemo(() => {
-    const all = rankQuickSnipeListings(items || [], liveTick);
-    if (mode === 'best_move') {
-      return all.filter((row) => isBestMoveDisplayable(row.item, { requireTrust: true, log: false }));
+    if (mode !== 'best_move') {
+      const seen = new Set();
+      return (items || []).filter((item) => {
+        const id = String(item?.itemId || item?.id || '');
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      }).map((item) => ({ item, bestMoveScore: 0 }));
     }
-    return all;
+    return rankQuickSnipeListings(items || [], liveTick)
+      .filter((row) => isBestMoveDisplayable(row.item, { requireTrust: true, log: false }));
   }, [items, liveTick, mode]);
 
   const displayFallback = useMemo(() => {
