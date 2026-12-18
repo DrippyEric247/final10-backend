@@ -864,7 +864,7 @@ const LocalDeals = () => {
           <DealPhilosophyBanner lane="quickSnipes" className="text-left max-w-3xl mx-auto mb-4" />
           <h1 className="text-4xl sm:text-5xl font-black text-white tracking-tight">Deal Command Center</h1>
           <p className="text-gray-300 mt-2 max-w-3xl mx-auto">
-            You find it yourself — live AI-scored opportunities, ranked by Best Move.
+            Live marketplace discovery comes first — every legitimate listing that matches your hunt. Best Move (Beta) is optional while Savvy Scout builds market intelligence in the background.
           </p>
         </motion.header>
 
@@ -1027,7 +1027,7 @@ const LocalDeals = () => {
               setShowPass={setShowPass}
               runHunt={runHunt}
               onMeaningfulView={onMeaningfulView}
-              fallbackBestMove={mode === 'best_move' ? null : fallbackBestMove}
+              fallbackBestMove={mode === 'best_move' ? fallbackBestMove : null}
               searchQuery={query}
               category={categoryId}
               hasMore={hasNextPage}

@@ -1,5 +1,6 @@
 const { createMongoMarketStore } = require('./mongoMarketStore');
 const { createResearchQueue } = require('./researchQueue');
+const { setMarketResearchQueue } = require('./discoveryObserver');
 const { resolveLiveProvider } = require('./webResearchProvider');
 const { runDueRefreshes } = require('./researchScheduler');
 const {
@@ -37,6 +38,7 @@ function startSavvyMarketBackground({ cron, withJobLease }) {
     getProvider: () => resolveLiveProvider(),
   });
   queue.start();
+  setMarketResearchQueue(queue);
   console.log('[SavvyMarket] bounded research worker started.');
   ensureSavvyMarketIndexes()
     .then(() => console.log('[SavvyMarket] indexes ensured (create-only).'))

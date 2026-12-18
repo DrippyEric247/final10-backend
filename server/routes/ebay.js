@@ -31,6 +31,7 @@ const {
   MOCK_FALLBACK_WARNING,
 } = require('../services/ebayMockBrowseService');
 const ebaySearchMemoryCache = require('../services/ebaySearchMemoryCache');
+const { scheduleMarketplaceDiscoveryObserve } = require('../services/savvyMarket/discoveryObserver');
 const {
   enrichItemsWithMarketValue,
   getMarketValue,
@@ -252,6 +253,15 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       mock: Boolean(data.mock || data._scanMeta?.mock),
       itemCount: items.length,
     });
+
+    if (!data.mock && !data._scanMeta?.mock && searchQuery) {
+      scheduleMarketplaceDiscoveryObserve({
+        query: searchQuery,
+        categoryId: catRaw,
+        locale: req.headers['accept-language'] || 'en-US',
+        listings: items,
+      });
+    }
 
     try {
       await enrichItemsWithMarketValue(items.slice(0, MAX_ENRICH_ITEMS), { fallbackQuery: searchQuery });

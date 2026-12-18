@@ -11,6 +11,7 @@ import {
 } from '../../lib/bestMoveSelection';
 import { resolveDirectItemUrl } from '../../lib/bestMoveListingValidation';
 import ScoutCouponBreakdown from '../scoutIntelligence/ScoutCouponBreakdown';
+import BestMoveBetaBanner from './BestMoveBetaBanner';
 
 function toMoney(value) {
   const amount = Number(value);
@@ -195,8 +196,8 @@ export default function DualBestMoveSlots({
 }) {
   const failure = 'Listings could not be loaded. Retry the search to look for a qualifying opportunity.';
   return (
-    <section aria-label="Best Move" className="mb-8">
-      <h3 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight mb-4">Best Move 2.0</h3>
+    <section aria-label="Best Move (Beta)" className="mb-8">
+      <BestMoveBetaBanner />
       <div className="grid gap-4 lg:grid-cols-3">
         <RecommendationSlot
           title="Best Auction"

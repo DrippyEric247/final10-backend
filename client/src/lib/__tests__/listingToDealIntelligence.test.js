@@ -23,7 +23,9 @@ describe("listingToDealIntelligence", () => {
     expect(intel.marketValues.potentialSavings).toBeFalsy();
   });
 
-  it("uses verified sold range only with stats + confidence", () => {
+  it("uses verified sold range only with stats + confidence when publicly rolled out", () => {
+    const prev = process.env.SCOUT_INTEL_PUBLIC_MARKET_VALUE;
+    process.env.SCOUT_INTEL_PUBLIC_MARKET_VALUE = "true";
     const item = {
       itemId: "a",
       title: "PS5",
@@ -34,6 +36,8 @@ describe("listingToDealIntelligence", () => {
     expect(hasVerifiedSoldPriceEvidence(item)).toBe(true);
     const intel = listingToDealIntelligence(item);
     expect(intel.marketValues.verifiedSoldRange).toMatchObject({ low: 350, high: 450 });
+    if (prev === undefined) delete process.env.SCOUT_INTEL_PUBLIC_MARKET_VALUE;
+    else process.env.SCOUT_INTEL_PUBLIC_MARKET_VALUE = prev;
   });
 
   it("does not promote asking prices or incomplete sold data to verified facts", () => {

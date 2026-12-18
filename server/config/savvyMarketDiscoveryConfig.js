@@ -18,6 +18,14 @@ function isSavvyMarketWorkerEnabled() {
   return isSavvyMarketDiscoveryEnabled() && envFlag('SAVVY_MARKET_DISCOVERY_WORKER');
 }
 
+/** Observe aggregated marketplace searches for background research (default on in beta / non-production). */
+function isSavvyMarketNetworkObserveEnabled() {
+  const forcedOff = String(process.env.SAVVY_MARKET_NETWORK_OBSERVE || '').trim().toLowerCase() === 'false';
+  if (forcedOff) return false;
+  if (envFlag('SAVVY_MARKET_NETWORK_OBSERVE')) return true;
+  return isBetaMode() || !isProduction();
+}
+
 function isSavvyMarketSchedulerEnabled() {
   return (
     isSavvyMarketDiscoveryEnabled() &&
@@ -90,6 +98,7 @@ function secretConfigured(name) {
 
 module.exports = {
   isSavvyMarketDiscoveryEnabled,
+  isSavvyMarketNetworkObserveEnabled,
   isSavvyMarketWorkerEnabled,
   isSavvyMarketSchedulerEnabled,
   isMarketDiscoveryAdminSurface,

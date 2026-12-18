@@ -10,6 +10,8 @@ import {
   matchProductIdentity,
   evaluateTotalCost,
   assessDealRarity,
+  isIntelligenceCapabilityPublic,
+  progressiveIntelligenceLayers,
 } from "@savvy/core/intelligence";
 import { resolveListingImageUrl } from "./bestMoveListingValidation";
 import { resolveScoutBuyerProtection } from "./authenticityGuaranteeCard";
@@ -176,9 +178,25 @@ export function listingToDealIntelligence(rawItem, options = {}) {
     limitations.push("Verified sold-price evidence unavailable for this listing.");
   }
 
+  const soldComparableCount = verifiedSold ? Number(stats?.count) || 2 : 0;
+  const rolloutEvidence = {
+    verifiedSoldSamples: soldComparableCount,
+    hasVerifiedMarketValue: verifiedSold,
+  };
+
+  if (verifiedSoldRange && !isIntelligenceCapabilityPublic("verified_market_value", rolloutEvidence)) {
+    verifiedSoldRange = null;
+    limitations.push("Verified market value is withheld until Savvy Scout network validation completes.");
+  }
+
   let potentialSavings = null;
   let priceAdvantagePct = null;
-  if (verifiedSold && Number.isFinite(itemPrice)) {
+  if (
+    verifiedSold &&
+    verifiedSoldRange &&
+    Number.isFinite(itemPrice) &&
+    isIntelligenceCapabilityPublic("evidence_savings", rolloutEvidence)
+  ) {
     const mid = (verifiedSoldRange.low + verifiedSoldRange.high) / 2;
     if (mid > 0) {
       priceAdvantagePct = (mid - itemPrice) / mid;
@@ -251,7 +269,8 @@ export function listingToDealIntelligence(rawItem, options = {}) {
       potentialSavings,
       soldComparableCount: verifiedSold ? Number(stats.count) : null,
       marketValueEstimate:
-        verifiedSold || Number(enriched.marketConfidence) >= 58
+        isIntelligenceCapabilityPublic("verified_market_value", rolloutEvidence) &&
+        (verifiedSold || Number(enriched.marketConfidence) >= 58)
           ? {
               value: Number(enriched.marketValue) || null,
               claimType: verifiedSold ? CLAIM_TYPES.ESTIMATE : CLAIM_TYPES.UNKNOWN,
@@ -287,6 +306,9 @@ export function listingToDealIntelligence(rawItem, options = {}) {
       ...(totalCost.complete ? [] : ["Confirm shipping and import fees on the listing page."]),
     ],
     sources: sourceUrl ? [{ url: sourceUrl, label: "eBay listing", fetchedAt: observedAt }] : [],
+    progressiveRollout: progressiveIntelligenceLayers({
+      marketValues: { verifiedSoldRange },
+    }),
   });
 }
 

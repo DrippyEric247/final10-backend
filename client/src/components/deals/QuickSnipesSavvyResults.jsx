@@ -634,8 +634,11 @@ export default function QuickSnipesSavvyResults({
 
   const ranked = useMemo(() => {
     const all = rankQuickSnipeListings(items || [], liveTick);
-    return all.filter((row) => isBestMoveDisplayable(row.item, { requireTrust: true, log: false }));
-  }, [items, liveTick]);
+    if (mode === 'best_move') {
+      return all.filter((row) => isBestMoveDisplayable(row.item, { requireTrust: true, log: false }));
+    }
+    return all;
+  }, [items, liveTick, mode]);
 
   const displayFallback = useMemo(() => {
     if (!fallbackBestMove?.item) return null;
@@ -673,7 +676,7 @@ export default function QuickSnipesSavvyResults({
     [showAllSnipes, snipeDeals]
   );
   const hiddenSnipeCount = Math.max(0, snipeDeals.length - INITIAL_SNIPE_VISIBLE);
-  const showFallbackCard = mode !== 'best_move' && ranked.length === 0 && Boolean(displayFallback?.item);
+  const showFallbackCard = mode === 'best_move' && ranked.length === 0 && Boolean(displayFallback?.item);
 
   const headerPool = mode === 'best_move' ? savvyRanked : ranked;
   const scoutPackEntries = useMemo(() => {
@@ -683,7 +686,7 @@ export default function QuickSnipesSavvyResults({
         key: String(heroDeal.item.itemId ?? heroDeal.item.id ?? ''),
         item: heroDeal.item,
         scored: heroDeal,
-        bestMoveBadge: 'Best Move',
+        bestMoveBadge: 'Top listing',
       });
     }
     const lane = showAllSnipes ? snipeDeals : visibleSnipes;
@@ -842,7 +845,7 @@ export default function QuickSnipesSavvyResults({
         <div>
           <p className="text-xs font-black tracking-[0.22em] text-cyan-300/90 uppercase mb-2">
             Savvy Scout Report
-            {mode === 'best_move' ? ' · ⭐ Best Move' : mode === 'auction' ? ' · 🔨 Auctions' : ' · 🛒 Buy It Now'}
+            {mode === 'best_move' ? ' · ⭐ Best Move (Beta)' : mode === 'auction' ? ' · 🔨 Auctions' : ' · 🛒 Buy It Now'}
           </p>
           <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight uppercase">
             {SAVVY_SCOUT.shortTitle} found{' '}
