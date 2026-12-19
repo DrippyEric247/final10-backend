@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import BugReportModal from './BugReportModal';
 import MoreMenuSections from './navigation/MoreMenuSections';
 import {
   Bell,
@@ -30,7 +29,6 @@ import '../styles/PrimaryNavigation.css';
 
 const NAV_ICON_SIZE = 18;
 const NAV_ICON_STROKE = 2.25;
-const MOBILE_NAV_MQ = '(max-width: 768px)';
 
 /** Session-only persistence for the collapsed nav state (rule 11). */
 const NAV_COLLAPSE_STORAGE_KEY = 'f10_nav_collapsed';
@@ -51,58 +49,39 @@ function readInitialCollapsed() {
   }
 }
 
-function useMobileNavLayout() {
-  const [isMobile, setIsMobile] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia(MOBILE_NAV_MQ).matches;
-  });
-
-  useEffect(() => {
-    const mq = window.matchMedia(MOBILE_NAV_MQ);
-    const onChange = () => setIsMobile(mq.matches);
-    onChange();
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  return isMobile;
-}
-
 const Navigation = () => {
   const location = useLocation();
-  const [showBugReport, setShowBugReport] = useState(false);
   const [alertUnreadCount, setAlertUnreadCount] = useState(0);
-  const [collapsed, setCollapsed] = useState(readInitialCollapsed);
+  const [collapsePreference, setCollapsed] = useState(readInitialCollapsed);
   const { user } = useAuth() || {};
   const showAdminNav = shouldShowAdminNav(user);
-  const isMobile = useMobileNavLayout();
-  const { isOpen: moreOpen, isOpenRef: moreOpenRef, toggleMore: toggleMoreMenu } = useMoreMenu();
+  const {
+    isOpen: moreOpen,
+    isOpenRef: moreOpenRef,
+    isMobile,
+    triggerRef,
+    closeMore,
+    toggleMore: toggleMoreMenu,
+  } = useMoreMenu();
 
+  const collapsed = collapsePreference && !moreOpen;
   const collapsedRef = useRef(collapsed);
+  const morePanelRef = useRef(null);
   const navTouchRef = useRef({ x: 0, y: 0, active: false });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     collapsedRef.current = collapsed;
   }, [collapsed]);
 
   const applyCollapsed = useCallback((next) => {
-    if (next && moreOpenRef.current) return;
-    setCollapsed((prev) => {
-      if (prev === next) return prev;
-      try {
-        window.sessionStorage.setItem(NAV_COLLAPSE_STORAGE_KEY, next ? '1' : '0');
-      } catch {
-        /* ignore storage failures (private mode) */
-      }
-      if (next) {
-        // eslint-disable-next-line no-console
-        console.log('[NAV_COLLAPSED]');
-      } else {
-        // eslint-disable-next-line no-console
-        console.log('[NAV_EXPANDED]');
-      }
-      return next;
-    });
+    if ((next && moreOpenRef.current) || collapsedRef.current === next) return;
+    collapsedRef.current = next;
+    setCollapsed(next);
+    try {
+      window.sessionStorage.setItem(NAV_COLLAPSE_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      /* ignore storage failures (private mode) */
+    }
   }, [moreOpenRef]);
 
   const toggleMore = useCallback(() => {
@@ -112,20 +91,26 @@ const Navigation = () => {
     toggleMoreMenu();
   }, [applyCollapsed, moreOpenRef, toggleMoreMenu]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.classList.toggle('f10-nav-collapsed', collapsed);
     return () => document.documentElement.classList.remove('f10-nav-collapsed');
   }, [collapsed]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    navTouchRef.current.active = false;
+    if (moreOpen) return undefined;
+
     let lastY = window.scrollY || 0;
-    let ticking = false;
+    // Ignore layout/scroll anchoring from closing the inline panel (or a
+    // route change), but respond to subsequent user scrolling as before.
+    let frame = window.requestAnimationFrame(() => {
+      lastY = window.scrollY || 0;
+      frame = null;
+    });
     const onScroll = () => {
-      if (ticking) return;
-      ticking = true;
-      window.requestAnimationFrame(() => {
-        ticking = false;
-        if (moreOpenRef.current) return;
+      if (frame !== null) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = null;
         const y = window.scrollY || 0;
         const dy = y - lastY;
         lastY = y;
@@ -138,8 +123,32 @@ const Navigation = () => {
       });
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, [applyCollapsed, moreOpenRef]);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame !== null) window.cancelAnimationFrame(frame);
+    };
+  }, [applyCollapsed, location, moreOpen]);
+
+  useLayoutEffect(() => {
+    if (!moreOpen || isMobile) return undefined;
+
+    const onClick = ({ target }) => {
+      if (triggerRef.current?.contains(target) || morePanelRef.current?.contains(target)) return;
+      closeMore();
+    };
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      closeMore();
+      triggerRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [closeMore, isMobile, moreOpen, triggerRef]);
 
   useEffect(() => {
     const start = { x: 0, y: 0, active: false };
@@ -173,9 +182,9 @@ const Navigation = () => {
 
   const handleNavTouchStart = useCallback((e) => {
     const t = e.touches && e.touches[0];
-    if (!t) return;
+    if (!t || moreOpenRef.current) return;
     navTouchRef.current = { x: t.clientX, y: t.clientY, active: true };
-  }, []);
+  }, [moreOpenRef]);
 
   const handleNavTouchEnd = useCallback(
     (e) => {
@@ -431,10 +440,12 @@ const Navigation = () => {
         >
           {renderNavLink(scoutFlightNavItem, { variant: 'featured' })}
           <button
+            ref={triggerRef}
             type="button"
             className={`nav-more-toggle ${isMoreActive ? 'nav-more-toggle--active' : ''} ${moreOpen ? 'nav-more-toggle--open' : ''}`}
             aria-expanded={moreOpen}
-            aria-controls={isMobile ? 'f10-mobile-more-scroll' : 'nav-more-panel'}
+            aria-controls={moreOpen ? (isMobile ? 'f10-mobile-more-dialog' : 'nav-more-panel') : undefined}
+            aria-haspopup={isMobile ? 'dialog' : undefined}
             onClick={toggleMore}
           >
             <span className="nav-more-toggle__icon" aria-hidden>
@@ -455,13 +466,9 @@ const Navigation = () => {
         </div>
 
         {!isMobile && moreOpen ? (
-          <div id="nav-more-panel" className="nav-more-panel" aria-label="More tools and ecosystem">
-            <MoreMenuSections onReportBug={() => setShowBugReport(true)} />
+          <div ref={morePanelRef} id="nav-more-panel" className="nav-more-panel" aria-label="More tools and ecosystem">
+            <MoreMenuSections />
           </div>
-        ) : null}
-
-        {!isMobile ? (
-          <BugReportModal isOpen={showBugReport} onClose={() => setShowBugReport(false)} />
         ) : null}
       </nav>
     </>

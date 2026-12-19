@@ -2,47 +2,70 @@ import React, {
   createContext,
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 
 const MoreMenuContext = createContext(null);
+const MOBILE_NAV_MQ = '(max-width: 768px)';
 
 export function MoreMenuProvider({ children }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const isOpenRef = useRef(isOpen);
   const location = useLocation();
+  const isMobile = useMediaQuery(MOBILE_NAV_MQ);
+  const [openScope, setOpenScope] = useState(null);
+  const [reportLocation, setReportLocation] = useState(null);
+  const isOpen = openScope?.location === location && openScope.isMobile === isMobile;
+  const isReportOpen = reportLocation === location;
+  const isOpenRef = useRef(false);
+  const triggerRef = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     isOpenRef.current = isOpen;
   }, [isOpen]);
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('f10-nav-more-open', isOpen);
-    return () => document.documentElement.classList.remove('f10-nav-more-open');
+  useLayoutEffect(() => {
+    if (!isOpen) return undefined;
+    const root = document.documentElement;
+    root.classList.add('f10-nav-more-open');
+    return () => root.classList.remove('f10-nav-more-open');
   }, [isOpen]);
 
-  // Intentional close only on navigation — never from window scroll handlers.
-  useEffect(() => {
-    setIsOpen(false);
-  }, [location.pathname, location.hash, location.search]);
+  // Hide stale UI on the first render after navigation or a breakpoint
+  // change, then discard the old scope so browser Back cannot reopen it.
+  useLayoutEffect(() => {
+    if (openScope && !isOpen) setOpenScope(null);
+    if (reportLocation && !isReportOpen) setReportLocation(null);
+  }, [openScope, isOpen, reportLocation, isReportOpen]);
 
-  const openMore = useCallback(() => setIsOpen(true), []);
-  const closeMore = useCallback(() => setIsOpen(false), []);
-  const toggleMore = useCallback(() => setIsOpen((open) => !open), []);
+  const closeMore = useCallback(() => setOpenScope(null), []);
+  const toggleMore = useCallback(() => {
+    setOpenScope((scope) => (
+      scope?.location === location && scope.isMobile === isMobile ? null : { location, isMobile }
+    ));
+  }, [location, isMobile]);
+  const openReport = useCallback(() => {
+    closeMore();
+    setReportLocation(location);
+  }, [closeMore, location]);
+  const closeReport = useCallback(() => setReportLocation(null), []);
 
   const value = useMemo(
     () => ({
       isOpen,
       isOpenRef,
-      openMore,
+      triggerRef,
+      isMobile,
       closeMore,
       toggleMore,
+      isReportOpen,
+      openReport,
+      closeReport,
     }),
-    [isOpen, openMore, closeMore, toggleMore]
+    [isOpen, isMobile, closeMore, toggleMore, isReportOpen, openReport, closeReport]
   );
 
   return <MoreMenuContext.Provider value={value}>{children}</MoreMenuContext.Provider>;

@@ -1,21 +1,30 @@
 /* Full-screen mobile More menu — one fixed overlay, one internal scroll container. */
 
+html.f10-mobile-more-modal-open,
+html.f10-mobile-more-modal-open body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .f10-mobile-more-overlay {
-  display: none;
   position: fixed;
   inset: 0;
+  box-sizing: border-box;
   width: 100%;
   height: 100vh;
   height: 100dvh;
-  z-index: 99999;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
   flex-direction: column;
   background: #05060b;
   overflow: hidden;
   overscroll-behavior: none;
-  touch-action: none;
 }
 
-.f10-mobile-more-overlay.is-open {
+.f10-mobile-more-overlay[open] {
   display: flex;
 }
 
@@ -68,7 +77,6 @@
 .f10-mobile-more-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -151,12 +159,6 @@
   width: 100%;
   max-width: 160px;
   margin: 0 auto;
-}
-
-@media (min-width: 769px) {
-  .f10-mobile-more-overlay {
-    display: none !important;
-  }
 }
 
 /* Hide floating HUD chrome while More is open on mobile */

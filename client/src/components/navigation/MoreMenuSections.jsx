@@ -69,10 +69,10 @@ function resolveMoreItemIcon(item) {
 /**
  * Shared More-menu sections — used by desktop inline panel and mobile full-screen overlay.
  */
-export default function MoreMenuSections({ variant = 'more', onReportBug }) {
+export default function MoreMenuSections({ variant = 'more' }) {
   const location = useLocation();
   const { user } = useAuth() || {};
-  const { closeMore } = useMoreMenu();
+  const { closeMore, openReport } = useMoreMenu();
   const showAdminNav = shouldShowAdminNav(user);
 
   const runMoreMenuAction = useCallback(
@@ -164,6 +164,7 @@ export default function MoreMenuSections({ variant = 'more', onReportBug }) {
                   key={`${item.key || item.path}${item.hash || ''}${item.search || ''}`}
                   to={to}
                   title={item.title || item.name}
+                  onClick={closeMore}
                   className={`nav-item nav-item--${variant} ${item.featured ? 'nav-item--featured' : ''} ${active ? 'active' : ''}`}
                 >
                   <span className="nav-icon nav-icon-wrap">
@@ -191,7 +192,7 @@ export default function MoreMenuSections({ variant = 'more', onReportBug }) {
       ))}
       <div className="nav-more-section nav-more-section--utility">
         <button
-          onClick={onReportBug}
+          onClick={openReport}
           className="nav-item nav-item--more nav-item--bug-report bug-report-btn"
           title="Report a Bug"
           type="button"
