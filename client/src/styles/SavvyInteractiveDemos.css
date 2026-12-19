@@ -13,6 +13,18 @@
   box-shadow: 0 0 24px rgba(56, 189, 248, 0.3);
 }
 
+@media (max-width: 767px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  .savvy-guide-fab {
+    left: calc(var(--f10-viewport-left, 0px) + max(12px, env(safe-area-inset-left, 0px)));
+    bottom: calc(var(--f10-viewport-bottom, 0px) + max(12px, env(safe-area-inset-bottom, 0px)));
+    /* Share the bottom row with Scout; the Wallet sits one row above. */
+    max-width: min(230px, calc(var(--f10-viewport-width, 100vw) - max(12px, env(safe-area-inset-left, 0px)) - max(12px, env(safe-area-inset-right, 0px)) - 68px));
+    height: 44px;
+    padding-block: 4px;
+    line-height: 1.15;
+  }
+}
+
 .savvy-demo-overlay,
 .savvy-guided-overlay {
   position: fixed;

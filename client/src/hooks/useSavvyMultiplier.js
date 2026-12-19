@@ -137,11 +137,11 @@ export function useSavvyMultiplier(options = {}) {
     return DEFAULT_STATE;
   }, [remote, fromUser]);
 
-  return {
+  return useMemo(() => ({
     ...state,
     loading,
     refresh,
-  };
+  }), [state, loading, refresh]);
 }
 
 export function invalidateSavvyMultiplierCache() {

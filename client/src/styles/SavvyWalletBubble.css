@@ -130,9 +130,16 @@
   margin-bottom: 6px;
 }
 
+.savvy-wallet-coin {
+  display: block;
+  flex: 0 0 auto;
+  object-fit: contain;
+  filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.48));
+}
+
 .savvy-wallet-ico {
-  font-size: 1rem;
-  filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.35));
+  width: 20px;
+  height: 20px;
 }
 
 .savvy-wallet-title {
@@ -514,7 +521,7 @@
 }
 
 /* Legendary screen wash */
-.savvy-wallet-legend-glow {
+.f10-assistant-dock > .savvy-wallet-legend-glow {
   position: fixed;
   inset: 0;
   z-index: 2147483550;
@@ -539,7 +546,7 @@
 .savvy-wallet-mobile-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 2147482050;
+  z-index: 1;
   border: none;
   padding: 0;
   margin: 0;
@@ -550,25 +557,33 @@
 }
 
 .savvy-wallet-bubble--mobile {
-  position: fixed;
-  right: max(10px, env(safe-area-inset-right));
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 58px);
-  z-index: 2147482100;
-  width: min(168px, calc(100vw - 20px));
-  max-width: 170px;
+  --wallet-viewport-width: var(--f10-viewport-width, 100vw);
+  --wallet-viewport-height: var(--f10-viewport-height, 100vh);
+  --wallet-available-width: calc(var(--wallet-viewport-width) - max(12px, env(safe-area-inset-left, 0px)) - max(12px, env(safe-area-inset-right, 0px)));
+  --wallet-available-height: calc(var(--wallet-viewport-height) - max(12px, env(safe-area-inset-top, 0px)) - max(12px, env(safe-area-inset-bottom, 0px)) - 64px);
+  /* The Scout button is the next flex item. Keep the wallet in its own row. */
+  flex: 0 0 auto;
+  z-index: 2;
+  width: min(184px, var(--wallet-available-width));
   pointer-events: auto;
   transform-origin: bottom right;
 }
 
+@supports (height: 100dvh) {
+  .savvy-wallet-bubble--mobile {
+    --wallet-viewport-height: var(--f10-viewport-height, 100dvh);
+  }
+}
+
 .savvy-wallet-bubble--mobile.is-collapsed {
-  width: min(168px, calc(100vw - 20px));
-  max-width: 170px;
   padding: 0;
   border-radius: 999px;
   overflow: visible;
   background: transparent;
   border: none;
   box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .savvy-wallet-bubble.is-collapsed:not(.savvy-wallet-bubble--mobile) {
@@ -586,6 +601,7 @@
 .savvy-wallet-bubble.is-collapsed:not(.savvy-wallet-bubble--mobile) .savvy-wallet-bubble-shimmer,
 .savvy-wallet-bubble.is-collapsed:not(.savvy-wallet-bubble--mobile) .savvy-wallet-particles,
 .savvy-wallet-bubble--mobile.is-collapsed .savvy-wallet-bubble-border,
+.savvy-wallet-bubble--mobile.is-collapsed .savvy-wallet-bubble-shimmer,
 .savvy-wallet-bubble--mobile.is-collapsed .savvy-wallet-particles {
   display: none;
 }
@@ -622,17 +638,8 @@
 }
 
 .savvy-wallet-pill-orb {
-  flex: 0 0 auto;
   width: 26px;
   height: 26px;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  font-size: 0.82rem;
-  font-weight: 900;
-  color: #fef3c7;
-  background: radial-gradient(circle at 30% 25%, rgba(167, 139, 250, 0.45), rgba(30, 27, 75, 0.95));
-  box-shadow: 0 0 14px rgba(129, 140, 248, 0.35);
 }
 
 .savvy-wallet-pill-main {
@@ -649,6 +656,7 @@
   letter-spacing: -0.02em;
   color: #f8fafc;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .savvy-wallet-pill-label {
@@ -656,7 +664,7 @@
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #94a3b8;
+  color: #d3ddf2;
 }
 
 .savvy-wallet-pill-chips {
@@ -702,9 +710,8 @@
 }
 
 .savvy-wallet-bubble--mobile.is-expanded {
-  width: min(320px, calc(100vw - 16px));
-  max-width: none;
-  max-height: 45vh;
+  width: min(320px, var(--wallet-available-width));
+  max-height: min(440px, calc(var(--wallet-viewport-height) * 0.64), var(--wallet-available-height));
   padding: 0;
   border-radius: 18px 18px 14px 14px;
   display: flex;
@@ -730,7 +737,8 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: 45vh;
+  flex: 1 1 auto;
+  max-height: inherit;
 }
 
 .savvy-wallet-sheet-handle {
@@ -770,8 +778,8 @@
   top: 6px;
   right: 8px;
   z-index: 4;
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   border: 1px solid rgba(71, 85, 105, 0.55);
   background: rgba(15, 23, 42, 0.65);
@@ -786,7 +794,7 @@
 }
 
 .savvy-wallet-bubble--mobile.is-expanded .savvy-wallet-hd {
-  padding-right: 28px;
+  padding-right: 44px;
 }
 
 .savvy-wallet-bubble--mobile.is-pulse .savvy-wallet-pill {

@@ -122,6 +122,7 @@ import FoundingHall from "./pages/FoundingHall";
 import AppTelemetry from "./components/AppTelemetry";
 import AppErrorBoundary from "./components/AppErrorBoundary";
 import { useEntitlement } from "./hooks/useEntitlement";
+import { useFloatingVisualViewport } from "./hooks/useFloatingVisualViewport";
 import { setCurrentSubscriptionTier } from "./lib/tierMultiplier";
 import { isBetaTester, registerBetaTesterGetter } from "./lib/betaTesterAccess";
 import { applyBetaModeFromPublicConfig, registerLoggedInGetter } from "./lib/betaModeAccess";
@@ -215,6 +216,7 @@ function OnboardingRedirect() {
 }
 
 export default function App() {
+  useFloatingVisualViewport();
   const { user, logout } = useAuth();
   const location = useLocation();
   const isOnboardingRoute = /^\/onboarding\b/.test(location.pathname);

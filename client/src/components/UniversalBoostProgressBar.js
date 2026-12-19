@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { useSavvyMultiplier } from "../hooks/useSavvyMultiplier";
+import { useSavvyPoints } from "../store/savvyStore";
 import { UNIVERSAL_BAR_TASK_PULSE_EVENT } from "../lib/universalBoostProgress";
 import { POWER_UX } from "../lib/final10PowerConfig";
 import { savvyMultiplierBarView, SAVVY_MULTIPLIER_BAR_FLOOR } from "../lib/savvyMultiplierBarView";
@@ -20,11 +20,9 @@ const ROUTE_VARIANTS = [
 
 export default function UniversalBoostProgressBar() {
   const location = useLocation();
-  const { refresh, effectiveMultiplier, coreMultiplierCap } = useSavvyMultiplier({
-    refreshEvents: true,
-  });
-  const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
+  const { refreshMultiplier, multiplier: effectiveMultiplier, coreMultiplierCap } = useSavvyPoints();
+  const refreshRef = useRef(refreshMultiplier);
+  refreshRef.current = refreshMultiplier;
 
   const [taskPulse, setTaskPulse] = useState(false);
   const [gainPulse, setGainPulse] = useState(false);
@@ -49,13 +47,7 @@ export default function UniversalBoostProgressBar() {
   useEffect(() => {
     const bump = () => void refreshRef.current();
     window.addEventListener("storage", bump);
-    window.addEventListener("f10-universal-progress-refresh", bump);
-    window.addEventListener("f10-power-core-updated", bump);
-    return () => {
-      window.removeEventListener("storage", bump);
-      window.removeEventListener("f10-universal-progress-refresh", bump);
-      window.removeEventListener("f10-power-core-updated", bump);
-    };
+    return () => window.removeEventListener("storage", bump);
   }, []);
 
   useEffect(() => {
@@ -146,15 +138,15 @@ export default function UniversalBoostProgressBar() {
 
   const progressAria = useMemo(() => {
     const min = SAVVY_MULTIPLIER_BAR_FLOOR;
-    const max = animatedBar.maxNormal;
-    const now = animatedBar.exceedsNormal
+    const max = bar.maxNormal;
+    const now = bar.exceedsNormal
       ? max
-      : Math.max(min, Math.min(max, animatedBar.effective));
-    const valueText = animatedBar.exceedsNormal
-      ? `${animatedBar.multiplierLabel} Savvy earnings multiplier, above the normal ${animatedBar.maxLabel} cap`
-      : `${animatedBar.multiplierLabel} Savvy earnings multiplier`;
+      : Math.max(min, Math.min(max, bar.effective));
+    const valueText = bar.exceedsNormal
+      ? `${bar.multiplierLabel} Savvy earnings multiplier, above the normal ${bar.maxLabel} cap`
+      : `${bar.multiplierLabel} Savvy earnings multiplier`;
     return { min, max, now, valueText };
-  }, [animatedBar]);
+  }, [bar]);
 
   useEffect(
     () => () => {
@@ -194,7 +186,7 @@ export default function UniversalBoostProgressBar() {
             minLabel={animatedBar.minLabel}
             maxLabel={animatedBar.maxLabel}
             fillPercent={animatedBar.fill}
-            multiplierLabel={animatedBar.multiplierLabel}
+            multiplierLabel={bar.multiplierLabel}
             valueMin={progressAria.min}
             valueMax={progressAria.max}
             valueNow={progressAria.now}

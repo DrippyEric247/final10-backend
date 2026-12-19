@@ -1461,24 +1461,15 @@
   color: #fff;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .f10-assistant-dock {
+    right: calc(var(--f10-viewport-right, 0px) + max(12px, env(safe-area-inset-right, 0px)));
+    bottom: calc(var(--f10-viewport-bottom, 0px) + max(12px, env(safe-area-inset-bottom, 0px)));
     gap: 8px;
-  }
-
-  /* Wallet HUD is fixed above the Savvy AI orb — keep dock column tight */
-  .f10-assistant-dock .savvy-wallet-bubble--mobile {
-    position: fixed;
-    margin: 0;
   }
 }
 
 @media (max-width: 480px) {
-  .f10-assistant-dock {
-    right: max(8px, env(safe-area-inset-right));
-    bottom: max(12px, env(safe-area-inset-bottom));
-  }
-
   .f10-assistant-panel--ai {
     width: min(100vw - 16px, 340px);
     max-height: 70vh;

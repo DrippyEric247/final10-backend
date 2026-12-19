@@ -1,13 +1,30 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { POWER_TOAST_EVENT } from "../../lib/final10PowerFeedback";
 import { FTUE_ACTION_EVENT } from "../../lib/ftueConfig";
 import { SavvyPointsIcon } from "../rewards/SavvyPointsIcon";
+import type { AuthUser } from "../../context/AuthContext";
 import "../../styles/SavvyFirstRunExperience.css";
 
 const FIRST_RUN_DONE_KEY = "f10_first_run_savvy_done_v1";
 const FIRST_POINTS_SEEN_KEY = "f10_first_points_seen_v1";
 const POST_BOOT_EVENT = "f10:startup-boot-complete";
+const BALANCE_NOTICE_SEEN_KEY = "f10_savvy_balance_notice_seen_v1";
+const BALANCE_NOTICE_MS = 15000;
+const BALANCE_NOTICE_FADE_MS = 240;
+let balanceNoticeShownWithoutStorage = false;
+
+function claimBalanceNotice() {
+  if (balanceNoticeShownWithoutStorage) return false;
+  try {
+    if (sessionStorage.getItem(BALANCE_NOTICE_SEEN_KEY) === "1") return false;
+    sessionStorage.setItem(BALANCE_NOTICE_SEEN_KEY, "1");
+  } catch {
+    // Keep the once-per-session guard in memory when browser storage is blocked.
+    balanceNoticeShownWithoutStorage = true;
+  }
+  return true;
+}
 
 type Stage = "idle" | "post_boot" | "cards" | "done";
 
@@ -41,7 +58,7 @@ function shouldRunForUser(user: unknown) {
   }
 }
 
-export default function SavvyFirstRunExperience({ user }: { user: unknown }) {
+export default function SavvyFirstRunExperience({ user }: { user: AuthUser | null }) {
   const navigate = useNavigate();
   const [stage, setStage] = useState<Stage>("idle");
   const [postBootStep, setPostBootStep] = useState<1 | 2>(1);
@@ -49,12 +66,29 @@ export default function SavvyFirstRunExperience({ user }: { user: unknown }) {
   const [showFirstActionGuide, setShowFirstActionGuide] = useState(false);
   const [showFirstRewardMessage, setShowFirstRewardMessage] = useState(false);
   const [showMomentum, setShowMomentum] = useState(false);
-  const [showDelayedReinforcement, setShowDelayedReinforcement] = useState(false);
+  const [balanceNotice, setBalanceNotice] = useState<"hidden" | "visible" | "fading">("hidden");
   const [showYoureInMoment, setShowYoureInMoment] = useState(false);
   const postRewardActionCountRef = useRef(0);
   const firstRewardSeenRef = useRef(false);
 
-  const active = useMemo(() => shouldRunForUser(user), [user]);
+  // Reward and balance updates replace the auth object. Keep the current
+  // first-run flow alive after finishing the cards until the account changes.
+  const account = user ? user.id ?? user._id ?? true : null;
+  const active = useMemo(() => shouldRunForUser(account), [account]);
+  const showBalanceNotice = useCallback(() => {
+    if (claimBalanceNotice()) setBalanceNotice("visible");
+  }, []);
+  const dismissBalanceNotice = useCallback(() => {
+    setBalanceNotice((current) => current === "visible" ? "fading" : current);
+  }, []);
+
+  useEffect(() => {
+    if (!active || balanceNotice === "hidden") return;
+    const timer = balanceNotice === "visible"
+      ? window.setTimeout(dismissBalanceNotice, BALANCE_NOTICE_MS)
+      : window.setTimeout(() => setBalanceNotice("hidden"), BALANCE_NOTICE_FADE_MS);
+    return () => window.clearTimeout(timer);
+  }, [active, balanceNotice, dismissBalanceNotice]);
 
   useEffect(() => {
     if (!active) return;
@@ -92,6 +126,8 @@ export default function SavvyFirstRunExperience({ user }: { user: unknown }) {
 
   useEffect(() => {
     if (!active) return;
+    let rewardTimer: number | undefined;
+    let reinforcementTimer: number | undefined;
     const onPointsEarned = (evt: Event) => {
       const d = (evt as CustomEvent<{ points?: number }>).detail;
       const pts = Number(d?.points || 0);
@@ -106,12 +142,16 @@ export default function SavvyFirstRunExperience({ user }: { user: unknown }) {
       setShowFirstActionGuide(false);
       setShowFirstRewardMessage(true);
       setShowMomentum(true);
-      window.setTimeout(() => setShowFirstRewardMessage(false), 3000);
-      window.setTimeout(() => setShowDelayedReinforcement(true), 45000);
+      rewardTimer = window.setTimeout(() => setShowFirstRewardMessage(false), 3000);
+      reinforcementTimer = window.setTimeout(showBalanceNotice, 45000);
     };
     window.addEventListener(POWER_TOAST_EVENT, onPointsEarned);
-    return () => window.removeEventListener(POWER_TOAST_EVENT, onPointsEarned);
-  }, [active]);
+    return () => {
+      window.removeEventListener(POWER_TOAST_EVENT, onPointsEarned);
+      if (rewardTimer != null) window.clearTimeout(rewardTimer);
+      if (reinforcementTimer != null) window.clearTimeout(reinforcementTimer);
+    };
+  }, [active, showBalanceNotice]);
 
   useEffect(() => {
     if (!active) return;
@@ -120,12 +160,12 @@ export default function SavvyFirstRunExperience({ user }: { user: unknown }) {
       postRewardActionCountRef.current += 1;
       if (postRewardActionCountRef.current >= 2) {
         setShowMomentum(false);
-        setShowDelayedReinforcement(true);
+        showBalanceNotice();
       }
     };
     window.addEventListener(FTUE_ACTION_EVENT, onAction);
     return () => window.removeEventListener(FTUE_ACTION_EVENT, onAction);
-  }, [active]);
+  }, [active, showBalanceNotice]);
 
   if (!active) return null;
 
@@ -234,10 +274,20 @@ export default function SavvyFirstRunExperience({ user }: { user: unknown }) {
         <div className="savvy-firstrun-momentum">Complete 2 more actions to lock your first status reward</div>
       ) : null}
 
-      {showDelayedReinforcement ? (
-        <div className="savvy-firstrun-reinforce">
-          <div>Your Savvy balance is persistent.</div>
-          <div>It carries across future Savvy apps, rewards, and more.</div>
+      {balanceNotice !== "hidden" ? (
+        <div
+          className={`savvy-firstrun-reinforce${balanceNotice === "fading" ? " is-fading" : ""}`}
+          aria-hidden={balanceNotice === "fading" ? true : undefined}
+        >
+          <div role="status">
+            <div>Your Savvy balance is persistent.</div>
+            <div>It carries across future Savvy apps, rewards, and more.</div>
+          </div>
+          <button type="button" className="savvy-firstrun-reinforce-close"
+            aria-label="Dismiss Savvy balance notification"
+            disabled={balanceNotice === "fading"} onClick={dismissBalanceNotice}>
+            ×
+          </button>
         </div>
       ) : null}
 

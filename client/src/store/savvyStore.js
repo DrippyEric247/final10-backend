@@ -166,12 +166,8 @@ export function SavvyPointsProvider({ children }) {
 
   void walletTick;
   const wallet = getWalletSnapshot();
-  const savvyMultiplier = useSavvyMultiplier();
-
-  const multiplier = useMemo(
-    () => Math.max(1, Number(savvyMultiplier.effectiveMultiplier) || 1),
-    [savvyMultiplier.effectiveMultiplier]
-  );
+  const multiplierDetails = useSavvyMultiplier();
+  const { effectiveMultiplier: multiplier, coreMultiplierCap, refresh: refreshMultiplier } = multiplierDetails;
 
   const savvyPoints = useMemo(() => {
     if (!user) return 0;
@@ -295,6 +291,9 @@ export function SavvyPointsProvider({ children }) {
       savvyPoints,
       displaySavvy,
       multiplier,
+      multiplierDetails,
+      coreMultiplierCap,
+      refreshMultiplier,
       streak: wallet.streak || 0,
       lifetimeEarned,
       recentTransactions,
@@ -309,6 +308,9 @@ export function SavvyPointsProvider({ children }) {
       savvyPoints,
       displaySavvy,
       multiplier,
+      multiplierDetails,
+      coreMultiplierCap,
+      refreshMultiplier,
       wallet.streak,
       lifetimeEarned,
       recentTransactions,

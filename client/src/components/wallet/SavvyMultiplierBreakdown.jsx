@@ -1,12 +1,7 @@
 import React from 'react';
-import { useSavvyMultiplier } from '../../hooks/useSavvyMultiplier';
+import { useSavvyPoints } from '../../store/savvyStore';
+import { formatSavvyMultiplierLabel as formatMult } from '../../lib/savvyMultiplierBarView';
 import '../../styles/savvy-multiplier-breakdown.css';
-
-function formatMult(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return '1.00×';
-  return `${n.toFixed(2)}×`;
-}
 
 function formatBonus(value) {
   const n = Number(value);
@@ -18,7 +13,7 @@ function formatBonus(value) {
  * Server-authoritative Savvy earnings multiplier breakdown.
  */
 export default function SavvyMultiplierBreakdown({ compact = false, className = '' }) {
-  const mult = useSavvyMultiplier({ refreshEvents: true });
+  const { multiplierDetails: mult } = useSavvyPoints();
 
   const globalEvent = mult.specialMultipliers?.find((s) => s.type === 'global_event');
   const mythic = mult.specialMultipliers?.find((s) => s.type === 'mythic_3x');
@@ -26,7 +21,7 @@ export default function SavvyMultiplierBreakdown({ compact = false, className = 
   return (
     <div className={`savvy-mult-breakdown${compact ? ' savvy-mult-breakdown--compact' : ''} ${className}`.trim()}>
       <div className="savvy-mult-breakdown__head">
-        <span className="savvy-mult-breakdown__title">Current Earning Power</span>
+        <span className="savvy-mult-breakdown__title">Core Earning Power</span>
         <strong className="savvy-mult-breakdown__core">{formatMult(mult.coreMultiplier)}</strong>
       </div>
 

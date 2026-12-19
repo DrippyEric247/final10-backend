@@ -18,9 +18,10 @@ import { SCOUT_COPY } from "../../config/savvyScoutBranding";
 import ActiveBoostsBar from "../inventory/ActiveBoostsBar";
 import SavvyMultiplierBreakdown from "./SavvyMultiplierBreakdown";
 import { useActiveBoosts } from "../../hooks/useActiveBoosts";
+import savvyCoin from "../../assets/savvy-points-coin.png";
 import "../../styles/SavvyWalletBubble.css";
 
-const MOBILE_MQ = "(max-width: 767px)";
+const MOBILE_MQ = "(max-width: 767px), (max-height: 500px) and (hover: none) and (pointer: coarse)";
 const MOBILE_IDLE_MS = 8000;
 export const DESKTOP_IDLE_MS = 15000;
 
@@ -47,6 +48,10 @@ function tierProgress(savvyPoints) {
 function formatSavvy(n) {
   const x = Math.round(Number(n) || 0);
   return x.toLocaleString();
+}
+
+function WalletCoin({ className }) {
+  return <img className={`savvy-wallet-coin ${className}`} src={savvyCoin} alt="" draggable={false} />;
 }
 
 function defaultOrigin() {
@@ -162,9 +167,7 @@ function WalletBody({
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.2, delay: 0.06 }}
               >
-                <span className="savvy-wallet-ico" aria-hidden>
-                  💰
-                </span>
+                <WalletCoin className="savvy-wallet-ico" />
                 <span className="savvy-wallet-title">Savvy Wallet</span>
               </motion.div>
               <motion.div
@@ -386,7 +389,8 @@ export default function SavvyWalletBubble() {
   } = useSavvyPoints();
   const isMobile = useMediaQuery(MOBILE_MQ);
   const rootRef = useRef(null);
-  const touchStartY = useRef(0);
+  const pillRef = useRef(null);
+  const minimizeRef = useRef(null);
   const idleTimerRef = useRef(null);
   const reduceMotion = useReducedMotion();
   const activeBoosts = useActiveBoosts(Boolean(user));
@@ -409,18 +413,19 @@ export default function SavvyWalletBubble() {
   const refreshWallet = useCallback(() => setWallet(getWalletSnapshot()), []);
 
   const collapseMobile = useCallback(() => {
+    const restoreFocus = rootRef.current?.contains(document.activeElement);
     setMobileExpanded(false);
     setDrawerOpen(false);
+    if (restoreFocus) requestAnimationFrame(() => pillRef.current?.focus({ preventScroll: true }));
   }, []);
 
   const bumpIdleTimer = useCallback(() => {
     if (!isMobile || !mobileExpanded) return;
     if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
     idleTimerRef.current = window.setTimeout(() => {
-      setMobileExpanded(false);
-      setDrawerOpen(false);
+      collapseMobile();
     }, MOBILE_IDLE_MS);
-  }, [isMobile, mobileExpanded]);
+  }, [isMobile, mobileExpanded, collapseMobile]);
 
   useEffect(() => {
     if (!isMobile) {
@@ -438,6 +443,10 @@ export default function SavvyWalletBubble() {
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
     };
   }, [bumpIdleTimer, mobileExpanded]);
+
+  useEffect(() => {
+    if (isMobile && mobileExpanded) minimizeRef.current?.focus({ preventScroll: true });
+  }, [isMobile, mobileExpanded]);
 
   const [desktopActivity, setDesktopActivity] = useState(0);
   const bumpDesktop = useCallback(() => setDesktopActivity((n) => n + 1), []);
@@ -527,15 +536,6 @@ export default function SavvyWalletBubble() {
     bumpIdleTimer();
   };
 
-  const onTouchStart = (e) => {
-    touchStartY.current = e.touches[0]?.clientY ?? 0;
-  };
-
-  const onTouchEnd = (e) => {
-    const y = e.changedTouches[0]?.clientY ?? 0;
-    if (y - touchStartY.current > 56) collapseMobile();
-  };
-
   const mergedRecent = useMemo(() => {
     const a = (ephemeralRecent || []).map((r) => ({
       id: r.id,
@@ -601,23 +601,6 @@ export default function SavvyWalletBubble() {
         )
       : null;
 
-  const mobileBackdrop =
-    showExpanded && typeof document !== "undefined"
-      ? createPortal(
-          <motion.button
-            type="button"
-            className="savvy-wallet-mobile-backdrop"
-            aria-label="Close Savvy Wallet"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={collapseMobile}
-          />,
-          document.body
-        )
-      : null;
-
   const bubbleClass = [
     "savvy-wallet-bubble",
     pulse ? "is-pulse" : "",
@@ -633,15 +616,31 @@ export default function SavvyWalletBubble() {
     <>
       {legendGlow ? <motion.div className="savvy-wallet-legend-glow" aria-hidden /> : null}
       {flyPortal}
-      <AnimatePresence>{mobileBackdrop}</AnimatePresence>
+      {showExpanded ? (
+        <motion.button
+          type="button"
+          className="savvy-wallet-mobile-backdrop"
+          aria-label="Close Savvy Wallet"
+          tabIndex={-1}
+          initial={reduceMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.2 }}
+          onClick={collapseMobile}
+        />
+      ) : null}
 
       <div
         id="savvy-wallet-root"
         ref={rootRef}
         className={bubbleClass}
         onPointerDown={showExpanded ? bumpIdleTimer : showDesktop ? bumpDesktop : undefined}
-        onTouchStart={showExpanded ? onTouchStart : undefined}
-        onTouchEnd={showExpanded ? onTouchEnd : undefined}
+        onScrollCapture={showExpanded ? bumpIdleTimer : undefined}
+        onKeyDown={showExpanded ? (event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            collapseMobile();
+          } else bumpIdleTimer();
+        } : undefined}
         onMouseEnter={!isMobile ? () => setDesktopHold(true) : undefined}
         onMouseLeave={() => setDesktopHold(false)}
         onFocus={showDesktop ? () => setDesktopHold(true) : undefined}
@@ -658,6 +657,7 @@ export default function SavvyWalletBubble() {
 
         {showCollapsed ? (
           <motion.button
+            ref={pillRef}
             type="button"
             className="savvy-wallet-pill"
             onClick={expandMobile}
@@ -669,9 +669,7 @@ export default function SavvyWalletBubble() {
             whileTap={reduceMotion ? undefined : { scale: 0.97 }}
             transition={{ type: "spring", stiffness: 420, damping: 28 }}
           >
-            <span className="savvy-wallet-pill-orb" aria-hidden>
-              ✦
-            </span>
+            <WalletCoin className="savvy-wallet-pill-orb" />
             <span className="savvy-wallet-pill-main">
               <span className="savvy-wallet-pill-amt">{formatSavvy(displaySavvy)}</span>
               <span className="savvy-wallet-pill-label">Savvy</span>
@@ -702,6 +700,7 @@ export default function SavvyWalletBubble() {
           <div id="savvy-wallet-sheet" className="savvy-wallet-sheet" role="dialog" aria-label="Savvy Wallet">
             <WalletBody {...walletBodyProps} />
             <button
+              ref={minimizeRef}
               type="button"
               className="savvy-wallet-sheet-close"
               onClick={collapseMobile}
@@ -721,9 +720,7 @@ export default function SavvyWalletBubble() {
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.2 }}
               >
-                <span className="savvy-wallet-ico" aria-hidden>
-                  💰
-                </span>
+                <WalletCoin className="savvy-wallet-ico" />
                 <span className="savvy-wallet-title">Savvy Wallet</span>
               </motion.div>
               <div className="savvy-wallet-badge-tier" title="Rank">
