@@ -1,6 +1,7 @@
 import React from "react";
 import SavvyPackOpening from "./SavvyPackOpening";
 import ScoutDealCard from "./ScoutDealCard";
+import useDealCardFlipTutorialClaim from "../../hooks/useDealCardFlipTutorialClaim";
 import "./scoutCards.css";
 
 /**
@@ -14,6 +15,7 @@ export default function SavvyDealPack({
   onOpened,
   compact = false,
 }) {
+  const claimFlipTutorial = useDealCardFlipTutorialClaim();
   if (!intelligence) return null;
   const key = String(intelligence.listing?.listingId || intelligence.listing?.title || "card");
   return (
@@ -23,8 +25,9 @@ export default function SavvyDealPack({
       opened={initiallyOpened}
       skipAnimation={skipAnimation}
       onOpen={onOpened}
-      renderCard={(card, revealDelayMs) => (
-        <ScoutDealCard intelligence={card.intelligence} compact={compact} revealDelayMs={revealDelayMs} />
+      renderCard={(card, revealDelayMs, tutorialAfterUnwrap) => (
+        <ScoutDealCard intelligence={card.intelligence} compact={compact} revealDelayMs={revealDelayMs}
+          claimUnwrapTutorial={tutorialAfterUnwrap ? claimFlipTutorial : null} motionOff={skipAnimation} />
       )}
     />
   );

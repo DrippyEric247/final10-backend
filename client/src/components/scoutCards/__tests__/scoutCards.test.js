@@ -10,6 +10,8 @@ import {
 } from "../../../fixtures/scoutCardIntelligenceFixtures";
 import { listingToDealIntelligence } from "../../../lib/listingToDealIntelligence";
 
+jest.mock("../../../hooks/useDealCardFlipTutorialClaim", () => () => null);
+
 function liveIntel(overrides = {}) {
   return listingToDealIntelligence({
     itemId: "123",

@@ -1,4 +1,5 @@
-import React, { memo, useLayoutEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useReducedMotion } from "framer-motion";
 import { RARITY_COLORS, DATA_ORIGINS } from "@savvy/core/intelligence";
 import coinImage from "../../assets/savvy-points-coin.png";
 import { useCardTilt, useInView } from "./useCardTilt";
@@ -8,6 +9,8 @@ import {
   EbayMoneyBackGuaranteeChip,
 } from "../ebay/EbayMoneyBackGuarantee";
 import { dealCardFrontFacts } from "../../lib/dealCardFrontFacts";
+import { DEAL_CARD_TUTORIAL_STARTED, PLAY_DEAL_CARD_TUTORIAL } from "../../lib/dealCardFlipTutorial";
+import { DealCardFlipTutorialPortal, useFlipDemo } from "./DealCardFlipTutorial";
 import "./scoutCards.css";
 
 const PARTICLE_COUNT = { common: 0, rare: 4, epic: 5, legendary: 6, mythic: 6 };
@@ -94,6 +97,8 @@ function ScoutDealCard({
   saving = false,
   motionOff = false,
   revealDelayMs = 0,
+  claimUnwrapTutorial = null,
+  manualTutorial = false,
 }) {
   const [flipped, setFlipped] = useState(false);
   const [coinSpin, setCoinSpin] = useState(0);
@@ -104,6 +109,74 @@ function ScoutDealCard({
   const moveFocus = useRef(false);
   const tilt = useCardTilt();
   const [sceneRef, inView] = useInView();
+  const still = Boolean(useReducedMotion() || motionOff);
+  const manuallyExplored = useRef(false);
+  const liveTutorialTarget = Boolean(intelligence && intelligence.dataOrigin !== DATA_ORIGINS.SYNTHETIC_FIXTURE &&
+    (liveListing || intelligence.dataOrigin === DATA_ORIGINS.LIVE_LISTING_API));
+  const demoFlip = useCallback((showBack, spin) => {
+    setFlipped(showBack);
+    if (spin) setCoinSpin((n) => n + 1);
+  }, []);
+  const { phase: demoPhase, start: beginDemo, stop: stopDemo } = useFlipDemo({ still, flip: demoFlip });
+  const startDemo = useCallback(() => {
+    const coin = frontButton.current;
+    const scene = sceneRef.current;
+    if (!coin || !scene) return;
+    const bounds = coin.getBoundingClientRect();
+    if (bounds.top < 12 || bounds.bottom > window.innerHeight - 24) {
+      scene.scrollIntoView?.({ block: "center", behavior: "instant" });
+    }
+    window.dispatchEvent(new CustomEvent(DEAL_CARD_TUTORIAL_STARTED, { detail: scene }));
+    beginDemo();
+  }, [beginDemo, sceneRef]);
+
+  useEffect(() => {
+    if (!claimUnwrapTutorial || !liveTutorialTarget) return undefined;
+    let active = true;
+    void claimUnwrapTutorial().then((play) => {
+      if (play && active && !manuallyExplored.current) startDemo();
+    });
+    return () => { active = false; };
+  }, [claimUnwrapTutorial, liveTutorialTarget, startDemo]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene || !liveTutorialTarget) return undefined;
+    const replay = () => {
+      manuallyExplored.current = true;
+      startDemo();
+    };
+    scene.addEventListener(PLAY_DEAL_CARD_TUTORIAL, replay);
+    return () => scene.removeEventListener(PLAY_DEAL_CARD_TUTORIAL, replay);
+  }, [liveTutorialTarget, sceneRef, startDemo]);
+
+  useEffect(() => {
+    if (manualTutorial) startDemo();
+  }, [manualTutorial, startDemo]);
+
+  const skipDemo = useCallback(() => {
+    stopDemo(true);
+    frontButton.current?.focus({ preventScroll: true });
+  }, [stopDemo]);
+
+  useEffect(() => {
+    if (!demoPhase) return undefined;
+    const onKey = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      skipDemo();
+    };
+    const onAnotherTutorial = (event) => {
+      if (event.detail !== sceneRef.current) stopDemo(true);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener(DEAL_CARD_TUTORIAL_STARTED, onAnotherTutorial);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(DEAL_CARD_TUTORIAL_STARTED, onAnotherTutorial);
+    };
+  }, [demoPhase, sceneRef, skipDemo, stopDemo]);
+
   useLayoutEffect(() => {
     if (!moveFocus.current) return;
     moveFocus.current = false;
@@ -143,6 +216,8 @@ function ScoutDealCard({
   const moneyBack = intelligence.moneyBackGuarantee;
 
   const toggle = (event) => {
+    manuallyExplored.current = true;
+    stopDemo(false);
     moveFocus.current = event.currentTarget === document.activeElement;
     setFlipped((f) => !f);
     if (!motionOff) setCoinSpin((n) => n + 1);
@@ -153,7 +228,15 @@ function ScoutDealCard({
       ref={sceneRef}
       className={`scout-card-scene scout-card-scene--${tier} ${compact ? "scout-card-scene--compact" : ""} ${
         inView && !motionOff ? "is-in-view" : ""
-      } ${revealDelayMs > 0 ? "is-revealing" : ""} ${motionOff ? "scout-card-scene--still" : ""} ${className}`}
+      } ${revealDelayMs > 0 ? "is-revealing" : ""} ${motionOff ? "scout-card-scene--still" : ""} ${demoPhase ? "is-demo-playing" : ""} ${className}`}
+      data-deal-card-tutorial-target={liveTutorialTarget ? "" : undefined}
+      onPointerDownCapture={demoPhase === "back" ? (event) => {
+        if (event.currentTarget.contains(event.target)) stopDemo(false);
+      } : undefined}
+      onWheelCapture={demoPhase === "back" ? () => stopDemo(false) : undefined}
+      onFocusCapture={demoPhase === "back" ? (event) => {
+        if (event.currentTarget.contains(event.target) && event.target !== frontButton.current) stopDemo(false);
+      } : undefined}
       style={{
         "--rarity-edge": colors.edge,
         "--rarity-glow": colors.glow,
@@ -163,7 +246,7 @@ function ScoutDealCard({
       <div
         ref={tilt.ref}
         className="scout-card-tilt"
-        onPointerMove={motionOff ? undefined : tilt.onPointerMove}
+        onPointerMove={motionOff || demoPhase ? undefined : tilt.onPointerMove}
         onPointerLeave={tilt.onPointerLeave}
       >
         <button
@@ -503,6 +586,15 @@ function ScoutDealCard({
         </div>
         </div>
       </div>
+      {demoPhase || liveTutorialTarget || manualTutorial ? (
+        <DealCardFlipTutorialPortal
+          phase={demoPhase}
+          still={still}
+          coinRef={frontButton}
+          sceneRef={sceneRef}
+          onSkip={skipDemo}
+        />
+      ) : null}
     </div>
   );
 }

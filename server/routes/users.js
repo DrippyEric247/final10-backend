@@ -10,6 +10,19 @@ const auth = require('../middleware/auth');
 
 const router = express.Router();
 
+// Claim before playback so two devices opening their first card cannot both autoplay.
+router.put('/me/deal-card-flip-tutorial', auth, async (req, res, next) => {
+  try {
+    const result = await User.updateOne(
+      { _id: req.user.id, dealCardFlipTutorialSeen: { $ne: true } },
+      { $set: { dealCardFlipTutorialSeen: true } }
+    );
+    res.json({ play: result.modifiedCount === 1 });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Get user profile
 router.get('/:id', async (req, res) => {
   try {

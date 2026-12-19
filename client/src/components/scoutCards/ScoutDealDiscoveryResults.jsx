@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import SavvyPackOpening from "./SavvyPackOpening";
 import ScoutDealCard, { formatListingPrice } from "./ScoutDealCard";
 import { listingToDealIntelligence } from "../../lib/listingToDealIntelligence";
+import useDealCardFlipTutorialClaim from "../../hooks/useDealCardFlipTutorialClaim";
 import {
   isScoutPackOpened,
   markManyScoutPacksOpened,
@@ -98,6 +99,7 @@ export default function ScoutDealDiscoveryResults({
   const [localSaved, setLocalSaved] = useState(() => new Set());
   const [savingKeys, setSavingKeys] = useState(() => new Set());
   const pendingSaves = useRef(new Set());
+  const claimFlipTutorial = useDealCardFlipTutorialClaim();
 
   const viewMode = controlledViewMode ?? prefs.viewMode;
   const skipAnimation = controlledSkip ?? prefs.skipAnimation;
@@ -194,7 +196,7 @@ export default function ScoutDealDiscoveryResults({
 
   if (!prepared.length) return null;
 
-  const renderCard = (row, revealDelayMs) => (
+  const renderCard = (row, revealDelayMs, tutorialAfterUnwrap) => (
     <div className="scout-discovery__card">
       {row.bestMoveBadge ? <div className="scout-discovery__best-move">{row.bestMoveBadge}</div> : null}
       <ScoutDealCard
@@ -203,6 +205,7 @@ export default function ScoutDealDiscoveryResults({
         compact
         liveSeconds={liveSecondsFor(row)}
         revealDelayMs={revealDelayMs}
+        claimUnwrapTutorial={tutorialAfterUnwrap ? claimFlipTutorial : null}
         onSave={saveHandlerFor(row)}
         saved={isSaved(row)}
         saving={savingKeys.has(row.key)}

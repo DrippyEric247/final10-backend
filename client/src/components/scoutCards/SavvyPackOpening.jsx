@@ -68,6 +68,7 @@ export default function SavvyPackOpening({
   const [tearingKeys, setTearingKeys] = useState(() => new Set());
   const [justUnwrapped, setJustUnwrapped] = useState(() => new Set());
   const [pendingKeys, setPendingKeys] = useState(() => new Set());
+  const [individuallyUnwrapped, setIndividuallyUnwrapped] = useState(() => new Set());
   const unwrapTimers = useRef([]);
   const [animateIn, setAnimateIn] = useState(false);
   const [dragProgress, setDragProgress] = useState(0);
@@ -115,10 +116,11 @@ export default function SavvyPackOpening({
   const unwrapState = useRef(null);
   unwrapState.current = { isUnwrapped, onUnwrap, reduceMotion };
 
-  const unwrap = useCallback((keys, { fromKeyboard = false, staggerMs = 0 } = {}) => {
+  const unwrap = useCallback((keys, { fromKeyboard = false, staggerMs = 0, individual = false } = {}) => {
     const { isUnwrapped: done, onUnwrap: notify, reduceMotion: still } = unwrapState.current;
     const fresh = [...new Set(keys)].filter((k) => !done(k));
     if (!fresh.length) return;
+    if (individual) setIndividuallyUnwrapped((prev) => new Set(prev).add(fresh[0]));
     if (notify) notify(fresh);
     const start = (batch) => {
       setLocalUnwrapped((prev) => new Set([...prev, ...batch]));
@@ -224,7 +226,7 @@ export default function SavvyPackOpening({
             aria-hidden={open ? undefined : true}
             inert={open ? undefined : ""}
           >
-            {renderCard(card, open ? revealDelay : 0)}
+            {renderCard(card, open ? revealDelay : 0, open && !tearingNow && individuallyUnwrapped.has(card.key))}
           </div>
           {!open || tearingNow ? (
             <DealCardWrapper
@@ -232,7 +234,7 @@ export default function SavvyPackOpening({
               total={count}
               tier={card.intelligence?.rarity?.tier}
               tearing={tearingNow}
-              onUnwrap={({ fromKeyboard }) => unwrap([card.key], { fromKeyboard })}
+              onUnwrap={({ fromKeyboard }) => unwrap([card.key], { fromKeyboard, individual: true })}
             />
           ) : null}
         </div>

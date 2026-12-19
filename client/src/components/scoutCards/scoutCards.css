@@ -1516,6 +1516,129 @@
   }
 }
 
+/* ---------- Deal Card flip tutorial ---------- */
+
+.scout-flip-tutorial,
+.scout-flip-tutorial-preview {
+  position: fixed;
+  z-index: 2147483500;
+}
+
+.scout-flip-tutorial {
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.scout-card-scene.is-demo-playing .scout-coin {
+  animation-play-state: paused;
+}
+
+.scout-flip-tutorial__spotlight {
+  position: absolute;
+  border-radius: 22px;
+  box-shadow: 0 0 0 200vmax rgb(4 2 14 / 82%);
+}
+
+.scout-flip-tutorial__spotlight.is-coin {
+  border-radius: 50%;
+}
+
+.scout-flip-tutorial__spotlight.is-coin::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid #fde68a;
+  border-radius: inherit;
+  box-shadow: 0 0 18px 4px rgb(251 191 36 / 75%);
+  animation: scout-tutorial-pulse 1.05s ease-in-out infinite alternate;
+}
+
+.scout-flip-tutorial__tap {
+  position: absolute;
+  z-index: 1;
+  top: 60%;
+  right: 68%;
+  font-size: 1.8rem;
+  color: #fff3c4;
+  text-shadow: 0 2px 6px #160a26;
+  animation: scout-tutorial-tap 1.05s ease-in-out infinite;
+}
+
+@keyframes scout-tutorial-pulse {
+  from { opacity: 0.6; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1.09); }
+}
+
+@keyframes scout-tutorial-tap {
+  0%, 100% { transform: translate(-8px, 8px); }
+  50% { transform: translate(2px, -2px); }
+}
+
+.scout-flip-tutorial__panel {
+  position: absolute;
+  inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: fit-content;
+  max-width: min(calc(100% - 24px), 540px);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid #bc9460;
+  border-radius: 14px;
+  color: #fff8e6;
+  background: #1b102c;
+  box-shadow: 0 10px 24px rgb(0 0 0 / 40%);
+  font-size: 0.9rem;
+}
+
+.scout-flip-tutorial__panel.is-at-top {
+  bottom: auto;
+  top: max(14px, env(safe-area-inset-top));
+}
+
+.scout-flip-tutorial__panel p {
+  margin: 0;
+}
+
+.scout-flip-tutorial__panel button,
+.scout-flip-tutorial-preview__header button {
+  pointer-events: auto;
+  flex: none;
+  min-height: 44px;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid #d5ac6d;
+  border-radius: 8px;
+  background: #332048;
+  color: #fff8e6;
+  cursor: pointer;
+  font: inherit;
+}
+
+.scout-flip-tutorial-preview {
+  z-index: 2147483499;
+  top: 50%;
+  left: 50%;
+  width: min(332px, calc(100vw - 24px), 58dvh);
+  min-width: min(220px, calc(100vw - 24px));
+  padding: 12px;
+  transform: translate(-50%, -50%);
+  border: 1px solid #bc9460;
+  border-radius: 14px;
+  color: #fff8e6;
+  background: #1b102c;
+  box-shadow: 0 20px 50px #090411;
+}
+
+.scout-flip-tutorial-preview__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
 /* ---------- Reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -1539,7 +1662,9 @@
   .sdp-reveal__flash,
   .sdw__sheen,
   .sdw__half,
-  .sdw__burst {
+  .sdw__burst,
+  .scout-flip-tutorial__spotlight.is-coin::after,
+  .scout-flip-tutorial__tap {
     animation: none !important;
     transition: none !important;
   }

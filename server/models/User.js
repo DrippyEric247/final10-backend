@@ -28,6 +28,7 @@ const userSchema = new mongoose.Schema({
   appleId: { type: String, default: null, index: true, sparse: true },
   /** True once a provider (or our own verification flow) confirms the email. */
   emailVerified: { type: Boolean, default: false },
+  dealCardFlipTutorialSeen: { type: Boolean, select: false },
   /** Avatar URL from the social provider, when available. */
   profileImage: { type: String, default: null },
   /** All linked sign-in providers so one account can use several login methods. */

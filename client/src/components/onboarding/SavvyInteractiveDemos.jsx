@@ -4,6 +4,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import "../../styles/SavvyInteractiveDemos.css";
 import { ANALYTICS_EVENTS, trackEvent } from "../../lib/analytics";
 import { SAVVY_SCOUT } from "../../config/savvyScoutBranding";
+import { replayVisibleDealCardTutorial } from "../../lib/dealCardFlipTutorial";
+import ScoutDealCard from "../scoutCards/ScoutDealCard";
+import { PS5_CARD_INTELLIGENCE } from "../../fixtures/scoutCardIntelligenceFixtures";
 
 const FIRST_RUN_DONE_KEY = "f10_first_run_savvy_done_v1";
 const DEMO_SEEN_KEY = "f10_interactive_demo_seen_v1";
@@ -195,6 +198,18 @@ export default function SavvyInteractiveDemos({ enabled }) {
   const [box, setBox] = useState(null);
   const [guideStep, setGuideStep] = useState(0);
   const [sceneMs, setSceneMs] = useState(0);
+  const [flipPreview, setFlipPreview] = useState(0);
+  const flipGuideRoute = /^\/(alerts|local-deals|auctions)\b/.test(location.pathname);
+  const guideButton = useRef(null);
+
+  useEffect(() => {
+    setFlipPreview(0);
+  }, [location.pathname]);
+
+  const replayFlip = () => {
+    setGuidedOpen(false);
+    if (!replayVisibleDealCardTutorial()) setFlipPreview((run) => run + 1);
+  };
 
   useEffect(() => {
     if (!enabled) return;
@@ -290,6 +305,7 @@ export default function SavvyInteractiveDemos({ enabled }) {
     <>
       {routeGuide ? (
         <button
+          ref={guideButton}
           className="savvy-guide-fab"
           type="button"
           onClick={() => {
@@ -297,11 +313,24 @@ export default function SavvyInteractiveDemos({ enabled }) {
               variant: "guided_highlight",
               route: routeGuide.label,
             });
-            setGuidedOpen(true);
+            if (flipGuideRoute) replayFlip();
+            else setGuidedOpen(true);
           }}
         >
           Show Me How This Works
         </button>
+      ) : null}
+      {flipPreview > 0 ? (
+        <aside className="scout-flip-tutorial-preview" aria-label="Deal Card tutorial demo">
+          <div className="scout-flip-tutorial-preview__header">
+            <span>Sample Deal Card</span>
+            <button type="button" onClick={() => {
+              setFlipPreview(0);
+              guideButton.current?.focus({ preventScroll: true });
+            }}>Close demo</button>
+          </div>
+          <ScoutDealCard key={flipPreview} intelligence={PS5_CARD_INTELLIGENCE} compact manualTutorial />
+        </aside>
       ) : null}
 
       <AnimatePresence>
@@ -347,6 +376,7 @@ export default function SavvyInteractiveDemos({ enabled }) {
                 One action here starts your momentum loop.
               </p>
               <div className="savvy-guided-step">{(GUIDE_STORIES[routeGuide.label] || [])[guideStep]}</div>
+              <button type="button" onClick={replayFlip}>Replay Deal Card tutorial</button>
               <button
                 type="button"
                 onClick={() => {
