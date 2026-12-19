@@ -571,6 +571,20 @@
   box-shadow: none;
 }
 
+.savvy-wallet-bubble.is-collapsed:not(.savvy-wallet-bubble--mobile) {
+  width: min(190px, calc(100vw - 20px));
+  padding: 0;
+  border-radius: 999px;
+  overflow: visible;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.savvy-wallet-bubble.is-collapsed:not(.savvy-wallet-bubble--mobile) .savvy-wallet-bubble-border,
+.savvy-wallet-bubble.is-collapsed:not(.savvy-wallet-bubble--mobile) .savvy-wallet-bubble-shimmer,
+.savvy-wallet-bubble.is-collapsed:not(.savvy-wallet-bubble--mobile) .savvy-wallet-particles,
 .savvy-wallet-bubble--mobile.is-collapsed .savvy-wallet-bubble-border,
 .savvy-wallet-bubble--mobile.is-collapsed .savvy-wallet-particles {
   display: none;

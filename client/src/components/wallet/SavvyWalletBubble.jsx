@@ -22,6 +22,7 @@ import "../../styles/SavvyWalletBubble.css";
 
 const MOBILE_MQ = "(max-width: 767px)";
 const MOBILE_IDLE_MS = 8000;
+export const DESKTOP_IDLE_MS = 15000;
 
 const TIER_BANDS = [
   { id: "rookie", label: "Rookie Saver", min: 0, max: 500 },
@@ -391,6 +392,8 @@ export default function SavvyWalletBubble() {
   const activeBoosts = useActiveBoosts(Boolean(user));
   const [wallet, setWallet] = useState(() => getWalletSnapshot());
   const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [desktopOpen, setDesktopOpen] = useState(true);
+  const [desktopHold, setDesktopHold] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [pulse, setPulse] = useState(false);
@@ -436,6 +439,18 @@ export default function SavvyWalletBubble() {
     };
   }, [bumpIdleTimer, mobileExpanded]);
 
+  const [desktopActivity, setDesktopActivity] = useState(0);
+  const bumpDesktop = useCallback(() => setDesktopActivity((n) => n + 1), []);
+
+  useEffect(() => {
+    if (isMobile || !desktopOpen || desktopHold) return undefined;
+    const t = window.setTimeout(() => {
+      setDesktopOpen(false);
+      setDrawerOpen(false);
+    }, DESKTOP_IDLE_MS);
+    return () => window.clearTimeout(t);
+  }, [isMobile, desktopOpen, desktopHold, desktopActivity]);
+
   useEffect(() => {
     const onCollapse = () => collapseMobile();
     window.addEventListener("f10:savvy-wallet-collapse", onCollapse);
@@ -473,11 +488,13 @@ export default function SavvyWalletBubble() {
           [{ id: `m-${Date.now()}`, type: d.type || "reward", amount: amt, rarity, ts: Date.now() }, ...r].slice(0, 5)
         );
       }
+      setDesktopOpen(true);
+      bumpDesktop();
       refreshWallet();
     };
     window.addEventListener(WALLET_AWARD_EVENT, onAward);
     return () => window.removeEventListener(WALLET_AWARD_EVENT, onAward);
-  }, [refreshWallet]);
+  }, [refreshWallet, bumpDesktop]);
 
   const removeCoin = useCallback((id) => {
     setCoins((c) => c.filter((x) => x.id !== id));
@@ -501,7 +518,11 @@ export default function SavvyWalletBubble() {
 
   const expandMobile = (e) => {
     e?.stopPropagation?.();
-    setMobileExpanded(true);
+    if (isMobile) setMobileExpanded(true);
+    else {
+      setDesktopOpen(true);
+      bumpDesktop();
+    }
     playUiClick();
     bumpIdleTimer();
   };
@@ -541,8 +562,9 @@ export default function SavvyWalletBubble() {
   if (!user) return null;
 
   const targetRect = rootRef.current?.getBoundingClientRect?.() || null;
-  const showCollapsed = isMobile && !mobileExpanded;
+  const showCollapsed = isMobile ? !mobileExpanded : !desktopOpen;
   const showExpanded = isMobile && mobileExpanded;
+  const showDesktop = !isMobile && desktopOpen;
 
   const walletBodyProps = {
     band,
@@ -617,9 +639,15 @@ export default function SavvyWalletBubble() {
         id="savvy-wallet-root"
         ref={rootRef}
         className={bubbleClass}
-        onPointerDown={showExpanded ? bumpIdleTimer : undefined}
+        onPointerDown={showExpanded ? bumpIdleTimer : showDesktop ? bumpDesktop : undefined}
         onTouchStart={showExpanded ? onTouchStart : undefined}
         onTouchEnd={showExpanded ? onTouchEnd : undefined}
+        onMouseEnter={!isMobile ? () => setDesktopHold(true) : undefined}
+        onMouseLeave={() => setDesktopHold(false)}
+        onFocus={showDesktop ? () => setDesktopHold(true) : undefined}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setDesktopHold(false);
+        }}
       >
         <div className="savvy-wallet-bubble-border" aria-hidden />
         <motion.div
@@ -684,7 +712,7 @@ export default function SavvyWalletBubble() {
           </div>
         ) : null}
 
-        {!isMobile ? (
+        {showDesktop ? (
           <div className="savvy-wallet-desktop">
             <div className="savvy-wallet-hd">
               <motion.div

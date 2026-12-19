@@ -1,6 +1,6 @@
 import React from "react";
 import { RARITY_COLORS } from "@savvy/core/intelligence";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import ScoutDealCard from "../ScoutDealCard";
 import SavvyPackOpening, { highestTier, packCountLabel } from "../SavvyPackOpening";
 import ScoutDealDiscoveryResults, { chunkIntoPacks } from "../ScoutDealDiscoveryResults";
@@ -144,6 +144,67 @@ describe("SavvyPackOpening", () => {
   });
 });
 
+describe("Wrapped Deal Cards", () => {
+  const cards = [
+    { key: "a", intelligence: liveIntel({ itemId: "a", title: "Card A" }) },
+    { key: "b", intelligence: { ...liveIntel({ itemId: "b", title: "Card B" }), rarity: { tier: "epic" } } },
+  ];
+  const renderCard = (card, delay) => (
+    <button type="button" data-delay={delay}>{`Real ${card.key}`}</button>
+  );
+  afterEach(() => jest.useRealTimers());
+
+  test("opened cards stay hidden behind a wrapper until unwrapped", () => {
+    const onUnwrap = jest.fn();
+    render(
+      <SavvyPackOpening cards={cards} opened unwrappedCards={new Set()} onUnwrap={onUnwrap} renderCard={renderCard} />
+    );
+    expect(screen.getAllByRole("button", { name: /Unwrap Deal Card/ })).toHaveLength(2);
+    expect(screen.getAllByText("Tap to Unwrap").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Real a" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Unwrap Deal Card 1 of 2" }));
+    expect(onUnwrap).toHaveBeenCalledWith(["a"]);
+    expect(screen.getByRole("button", { name: "Real a" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Real b" })).toBeNull();
+  });
+
+  test("tear burst uses the card's own assessed rarity, never a random tier", () => {
+    jest.useFakeTimers();
+    const { container } = render(
+      <SavvyPackOpening cards={cards} opened unwrappedCards={new Set()} renderCard={renderCard} />
+    );
+    const sleeve = () => container.querySelector('[data-card-key="b"] .sdw');
+    expect(sleeve().style.getPropertyValue("--sdw-glow")).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Unwrap Deal Card 2 of 2" }));
+    expect(sleeve().classList.contains("is-tearing")).toBe(true);
+    expect(sleeve().style.getPropertyValue("--sdw-glow")).toBe(RARITY_COLORS.epic.glow);
+    expect(screen.getByRole("button", { name: "Real b" }).dataset.delay).not.toBe("0");
+    act(() => { jest.advanceTimersByTime(1000); });
+    expect(sleeve()).toBeNull();
+  });
+
+  test("Unwrap all reveals every card once and reports each key once", () => {
+    jest.useFakeTimers();
+    const onUnwrap = jest.fn();
+    render(
+      <SavvyPackOpening cards={cards} opened unwrappedCards={new Set()} onUnwrap={onUnwrap} renderCard={renderCard} />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Unwrap all 2" }));
+    act(() => { jest.advanceTimersByTime(2000); });
+    expect(screen.getByRole("button", { name: "Real a" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Real b" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Unwrap/ })).toBeNull();
+    expect(onUnwrap).toHaveBeenCalledTimes(1);
+    expect(onUnwrap).toHaveBeenCalledWith(["a", "b"]);
+  });
+
+  test("already unwrapped cards render without a wrapper", () => {
+    render(<SavvyPackOpening cards={cards} opened unwrappedCards={new Set(["a", "b"])} renderCard={renderCard} />);
+    expect(screen.queryByRole("button", { name: /Unwrap/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Real b" })).toBeTruthy();
+  });
+});
+
 describe("chunkIntoPacks", () => {
   test("keeps every listing exactly once in packs of six", () => {
     const rows = Array.from({ length: 13 }, (_, i) => ({ key: `k${i}` }));
@@ -168,6 +229,22 @@ describe("Scout discovery regression checks", () => {
     const link = screen.getByRole("link", { name: "View Deal" });
     fireEvent.click(screen.getByRole("button", { name: "Reveal All" }));
     expect(screen.getByRole("link", { name: "View Deal" })).toBe(link);
+  });
+
+  test("unwrapped state survives remounting within the hunt without re-firing pack rewards", async () => {
+    const onPackOpened = jest.fn();
+    const { unmount } = render(<ScoutDealDiscoveryResults entries={[entry]} onPackOpened={onPackOpened} />);
+    fireEvent.click(screen.getByRole("button", { name: /Tear open/i }), { detail: 1 });
+    const sleeve = await screen.findByRole("button", { name: /Unwrap Deal Card/ }, { timeout: 3000 });
+    expect(screen.queryByRole("button", { name: /Tap to reveal stats/i })).toBeNull();
+    fireEvent.click(sleeve);
+    expect(screen.getByRole("button", { name: /Tap to reveal stats/i })).toBeTruthy();
+    unmount();
+    render(<ScoutDealDiscoveryResults entries={[entry]} onPackOpened={onPackOpened} />);
+    expect(screen.queryByRole("button", { name: /Tear open/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Unwrap Deal Card/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Tap to reveal stats/i })).toBeTruthy();
+    expect(onPackOpened).toHaveBeenCalledTimes(1);
   });
 
   test("a failed Save stays retryable and only success marks it saved", async () => {

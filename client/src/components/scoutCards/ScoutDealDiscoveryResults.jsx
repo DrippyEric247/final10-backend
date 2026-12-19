@@ -5,6 +5,8 @@ import { listingToDealIntelligence } from "../../lib/listingToDealIntelligence";
 import {
   isScoutPackOpened,
   markManyScoutPacksOpened,
+  markScoutCardsUnwrapped,
+  readScoutUnwrappedIds,
   readScoutViewPrefs,
   writeScoutViewPrefs,
 } from "../../lib/scoutDealOpenState";
@@ -145,12 +147,19 @@ export default function ScoutDealDiscoveryResults({
     markManyScoutPacksOpened(keys);
     setOpenedHere((prev) => new Set([...prev, ...keys]));
   }, []);
+  const [unwrappedHere, setUnwrappedHere] = useState(() => new Set());
+  const rememberUnwrapped = useCallback((keys) => {
+    markScoutCardsUnwrapped(keys);
+    setUnwrappedHere((prev) => new Set([...prev, ...keys]));
+  }, []);
+  const [storedUnwrapped] = useState(readScoutUnwrappedIds);
   const [forceOpened, setForceOpened] = useState(() => new Set());
   const handleOpenAll = useCallback(() => {
     const keys = prepared.map((p) => p.key);
     rememberOpened(keys);
+    rememberUnwrapped(keys);
     setForceOpened((prev) => new Set([...prev, ...keys]));
-  }, [prepared, rememberOpened]);
+  }, [prepared, rememberOpened, rememberUnwrapped]);
 
   const handledOpenAll = useRef(0);
   useEffect(() => {
@@ -258,6 +267,9 @@ export default function ScoutDealDiscoveryResults({
           {packs.map((pack, idx) => {
             const openedCards = new Set(pack.cards.filter((c) => openedHere.has(c.key) || isScoutPackOpened(c.key)).map((c) => c.key));
             const opened = openedCards.size === pack.cards.length;
+            const unwrappedCards = new Set(
+              pack.cards.filter((c) => unwrappedHere.has(c.key) || storedUnwrapped.has(c.key)).map((c) => c.key)
+            );
             const auctionSecs = pack.cards.map(liveSecondsFor).filter((s) => s > 0);
             const soonest = auctionSecs.length ? Math.min(...auctionSecs) : null;
             return (
@@ -276,6 +288,8 @@ export default function ScoutDealDiscoveryResults({
                     pack.cards.filter((c) => !openedCards.has(c.key)).forEach((c) => onPackOpened(c.item));
                   }
                 }}
+                unwrappedCards={unwrappedCards}
+                onUnwrap={rememberUnwrapped}
                 renderCard={renderCard}
               />
             );

@@ -3,10 +3,14 @@ import { motion, useReducedMotion } from "framer-motion";
 import { DATA_ORIGINS, RARITY_COLORS, RARITY_ORDER } from "@savvy/core/intelligence";
 import coinImage from "../../assets/savvy-points-coin.png";
 import { useInView } from "./useCardTilt";
+import DealCardWrapper from "./DealCardWrapper";
 import "./scoutCards.css";
 
 const TEAR_MS = 520;
 const BURST_MS = 380;
+export const UNWRAP_MS = 560;
+const UNWRAP_ALL_STAGGER_MS = 110;
+const UNWRAP_REVEAL_DELAY_MS = 120;
 const CARD_STAGGER_S = 0.07;
 const MAX_STAGGER_S = 0.5;
 const DRAG_TEAR_RATIO = 0.55;
@@ -52,10 +56,19 @@ export default function SavvyPackOpening({
   onOpen,
   renderCard,
   summary,
+  wrapCards = true,
+  unwrappedCards,
+  onUnwrap,
 }) {
   const reduceMotion = useReducedMotion();
   const instant = skipAnimation || reduceMotion || revealImmediately;
   const [phase, setPhase] = useState(opened ? "revealed" : "sealed");
+  const openedAtMount = useRef(opened);
+  const [localUnwrapped, setLocalUnwrapped] = useState(() => new Set());
+  const [tearingKeys, setTearingKeys] = useState(() => new Set());
+  const [justUnwrapped, setJustUnwrapped] = useState(() => new Set());
+  const [pendingKeys, setPendingKeys] = useState(() => new Set());
+  const unwrapTimers = useRef([]);
   const [animateIn, setAnimateIn] = useState(false);
   const [dragProgress, setDragProgress] = useState(0);
   const [stageRef, inView] = useInView();
@@ -87,7 +100,66 @@ export default function SavvyPackOpening({
     }
   }, [phase]);
 
-  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+  useEffect(() => () => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    unwrapTimers.current.forEach((t) => window.clearTimeout(t));
+  }, []);
+
+  const isUnwrapped = (key) =>
+    !wrapCards ||
+    skipAnimation ||
+    revealImmediately ||
+    localUnwrapped.has(key) ||
+    (unwrappedCards ? unwrappedCards.has(key) : openedAtMount.current);
+
+  const unwrapState = useRef(null);
+  unwrapState.current = { isUnwrapped, onUnwrap, reduceMotion };
+
+  const unwrap = useCallback((keys, { fromKeyboard = false, staggerMs = 0 } = {}) => {
+    const { isUnwrapped: done, onUnwrap: notify, reduceMotion: still } = unwrapState.current;
+    const fresh = [...new Set(keys)].filter((k) => !done(k));
+    if (!fresh.length) return;
+    if (notify) notify(fresh);
+    const start = (batch) => {
+      setLocalUnwrapped((prev) => new Set([...prev, ...batch]));
+      setPendingKeys((prev) => {
+        if (!batch.some((k) => prev.has(k))) return prev;
+        const next = new Set(prev);
+        batch.forEach((k) => next.delete(k));
+        return next;
+      });
+      if (still) return;
+      setJustUnwrapped((prev) => new Set([...prev, ...batch]));
+      setTearingKeys((prev) => new Set([...prev, ...batch]));
+      unwrapTimers.current.push(
+        window.setTimeout(() => {
+          setTearingKeys((prev) => {
+            const next = new Set(prev);
+            batch.forEach((k) => next.delete(k));
+            return next;
+          });
+        }, UNWRAP_MS)
+      );
+    };
+    if (still || !staggerMs) start(fresh);
+    else {
+      setPendingKeys((prev) => new Set([...prev, ...fresh.slice(1)]));
+      start([fresh[0]]);
+      fresh.slice(1).forEach((k, i) => {
+        unwrapTimers.current.push(window.setTimeout(() => start([k]), (i + 1) * staggerMs));
+      });
+    }
+    if (fromKeyboard && fresh.length === 1) {
+      unwrapTimers.current.push(
+        window.setTimeout(() => {
+          const cell = [...(revealRef.current?.querySelectorAll("[data-card-key]") || [])].find(
+            (el) => el.dataset.cardKey === fresh[0]
+          );
+          cell?.querySelector(".sdp-unwrap__card button")?.focus({ preventScroll: true });
+        }, 0)
+      );
+    }
+  }, []);
 
   const tear = useCallback((fromKeyboard = false) => {
     if (torn.current || phase !== "sealed") return;
@@ -139,25 +211,67 @@ export default function SavvyPackOpening({
   const countLabel = packCountLabel(cards);
 
   if (phase === "revealed") {
+    const wrappedKeys = cards.filter((c) => !isUnwrapped(c.key) || pendingKeys.has(c.key)).map((c) => c.key);
+    const cellContent = (card, i, entranceDelayMs) => {
+      const pending = pendingKeys.has(card.key);
+      const open = isUnwrapped(card.key) && !pending;
+      const tearingNow = open && tearingKeys.has(card.key);
+      const revealDelay = justUnwrapped.has(card.key) ? UNWRAP_REVEAL_DELAY_MS : entranceDelayMs;
+      return (
+        <div className={`sdp-unwrap ${open ? "is-open" : "is-wrapped"}`}>
+          <div
+            className="sdp-unwrap__card"
+            aria-hidden={open ? undefined : true}
+            inert={open ? undefined : ""}
+          >
+            {renderCard(card, open ? revealDelay : 0)}
+          </div>
+          {!open || tearingNow ? (
+            <DealCardWrapper
+              index={i}
+              total={count}
+              tier={card.intelligence?.rarity?.tier}
+              tearing={tearingNow}
+              onUnwrap={({ fromKeyboard }) => unwrap([card.key], { fromKeyboard })}
+            />
+          ) : null}
+        </div>
+      );
+    };
     return (
       <div ref={revealRef} className={`sdp-reveal sdp-reveal--${tier}`} style={{ "--pack-edge": tierColors.edge, "--pack-glow": tierColors.glow }}>
         {animateIn && !instant ? <span className="sdp-reveal__flash" aria-hidden /> : null}
+        {wrappedKeys.length ? (
+          <div className="sdp-reveal__actions">
+            <span className="sdp-reveal__hint">Tap or swipe each card to unwrap</span>
+            {wrappedKeys.length > 1 ? (
+              <button
+                type="button"
+                className="sdp-reveal__unwrap-all"
+                onClick={() => unwrap(wrappedKeys, { staggerMs: UNWRAP_ALL_STAGGER_MS })}
+              >
+                Unwrap all {wrappedKeys.length}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <div className="sdp-reveal__grid">
           {cards.map((card, i) => {
             const delay = Math.min(MAX_STAGGER_S, i * CARD_STAGGER_S);
             return animateIn && !previouslyOpened.current?.has(card.key) ? (
               <motion.div
                 key={card.key}
+                data-card-key={card.key}
                 className="sdp-reveal__cell"
                 initial={{ opacity: 0, y: 90, scale: 0.82, rotate: fanAngle(i, count) }}
                 animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
                 transition={instant ? { duration: 0 } : { type: "spring", stiffness: 190, damping: 22, delay }}
               >
-                {renderCard(card, instant ? 0 : Math.round(delay * 1000) + 250)}
+                {cellContent(card, i, instant ? 0 : Math.round(delay * 1000) + 250)}
               </motion.div>
             ) : (
-              <div key={card.key} className="sdp-reveal__cell">
-                {renderCard(card, 0)}
+              <div key={card.key} data-card-key={card.key} className="sdp-reveal__cell">
+                {cellContent(card, i, 0)}
               </div>
             );
           })}

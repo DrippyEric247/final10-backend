@@ -1105,6 +1105,273 @@
   transform-origin: 50% 100%;
 }
 
+.sdp-reveal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  min-height: 40px;
+  margin-bottom: 0.9rem;
+}
+
+.sdp-reveal__hint {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #cbd5e1;
+}
+
+.sdp-reveal__unwrap-all {
+  min-height: 40px;
+  padding: 0.45rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 232, 240, 0.55);
+  background: linear-gradient(135deg, #2a1347, #140a24);
+  color: #f1f5f9;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06) inset, 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.sdp-reveal__unwrap-all:focus-visible {
+  outline: 3px solid #e2e8f0;
+  outline-offset: 2px;
+}
+
+/* ---------- Individually wrapped Deal Cards ---------- */
+
+.sdp-unwrap {
+  position: relative;
+}
+
+.sdp-unwrap.is-wrapped .sdp-unwrap__card {
+  visibility: hidden;
+}
+
+.sdw {
+  --sdw-width: 300px;
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 20;
+  width: min(100%, var(--sdw-width));
+  aspect-ratio: 5 / 7.6;
+  transform: translateX(-50%);
+  border-radius: 18px;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sdp-unwrap:has(.scout-card-scene:not(.scout-card-scene--compact)) .sdw {
+  --sdw-width: 320px;
+}
+
+.sdw__hit {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 0;
+  padding: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.sdw__hit:focus-visible {
+  outline: 3px solid #e2e8f0;
+  outline-offset: 3px;
+}
+
+.sdw__half {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  transition: transform 0.12s ease-out;
+}
+
+.sdw__half--left {
+  clip-path: polygon(0 0, 52% 0, 48% 12%, 53% 24%, 47% 36%, 52% 48%, 47% 60%, 53% 72%, 48% 84%, 52% 100%, 0 100%);
+  transform: translateX(calc(var(--sdw-drag, 0) * -14px)) rotate(calc(var(--sdw-drag, 0) * -3deg));
+}
+
+.sdw__half--right {
+  clip-path: polygon(52% 0, 100% 0, 100% 100%, 52% 100%, 48% 84%, 53% 72%, 47% 60%, 52% 48%, 47% 36%, 53% 24%, 48% 12%);
+  transform: translateX(calc(var(--sdw-drag, 0) * 14px)) rotate(calc(var(--sdw-drag, 0) * 3deg));
+}
+
+/* Silver holographic edge around a dark metallic purple foil. */
+.sdw__face {
+  position: absolute;
+  inset: 0;
+  display: block;
+  padding: 3px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from 200deg,
+    #f8fafc,
+    #94a3b8,
+    #a5f3fc,
+    #e2e8f0,
+    #f5d0fe,
+    #64748b,
+    #f8fafc
+  );
+  box-shadow: 0 16px 30px rgba(0, 0, 0, 0.55), 0 0 18px rgba(203, 213, 225, 0.22);
+}
+
+.sdw__foil {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 15px;
+  color: #e2e8f0;
+  background:
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.035) 0 2px, transparent 2px 7px),
+    radial-gradient(120% 80% at 30% 15%, #4c1d95 0%, transparent 60%),
+    radial-gradient(90% 70% at 80% 90%, #3b0764 0%, transparent 65%),
+    linear-gradient(160deg, #1e0b36 0%, #120622 55%, #0a0414 100%);
+  box-shadow: inset 0 0 0 1px rgba(226, 232, 240, 0.18), inset 0 0 32px rgba(0, 0, 0, 0.55);
+}
+
+.sdw__sheen {
+  position: absolute;
+  inset: -20% -60%;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, rgba(226, 232, 240, 0.16) 50%, transparent 58%);
+  transform: translateX(-40%);
+  animation: sdw-sheen 4.2s ease-in-out infinite;
+}
+
+@keyframes sdw-sheen {
+  0%, 30% { transform: translateX(-40%); }
+  70%, 100% { transform: translateX(40%); }
+}
+
+.sdw__brand {
+  position: absolute;
+  top: 0.8rem;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.32em;
+  color: #e2e8f0;
+  text-shadow: 0 0 8px rgba(203, 213, 225, 0.45);
+}
+
+.sdw__coin {
+  width: 20px;
+  height: 20px;
+  filter: grayscale(0.6) brightness(1.25) drop-shadow(0 0 4px rgba(226, 232, 240, 0.5));
+}
+
+.sdw__mark {
+  font-size: clamp(4.5rem, 22vw, 6.5rem);
+  font-weight: 900;
+  line-height: 1;
+  background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 45%, #94a3b8 60%, #f1f5f9 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 12px rgba(203, 213, 225, 0.35)) drop-shadow(0 4px 0 rgba(0, 0, 0, 0.45));
+}
+
+.sdw__label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: #c4b5fd;
+}
+
+.sdw__cta {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 232, 240, 0.5);
+  background: rgba(15, 6, 28, 0.7);
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #f8fafc;
+}
+
+.sdw__index {
+  position: absolute;
+  top: 0.8rem;
+  right: 0.85rem;
+  font-size: 0.6rem;
+  font-weight: 800;
+  color: rgba(226, 232, 240, 0.6);
+}
+
+.sdw.is-tearing {
+  pointer-events: none;
+}
+
+.sdw.is-tearing .sdw__half {
+  transition: none;
+  will-change: transform, opacity;
+}
+
+.sdw.is-tearing .sdw__half--left {
+  animation: sdw-tear-left 0.56s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+.sdw.is-tearing .sdw__half--right {
+  animation: sdw-tear-right 0.56s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+@keyframes sdw-tear-left {
+  to { transform: translate(-42%, 8%) rotate(-16deg); opacity: 0; }
+}
+
+@keyframes sdw-tear-right {
+  to { transform: translate(42%, -6%) rotate(14deg); opacity: 0; }
+}
+
+/* Burst colour comes from the card's assessed rarity tier, only once the sleeve tears. */
+.sdw__burst {
+  position: absolute;
+  inset: -12%;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.7) 0%, var(--sdw-glow) 35%, transparent 70%);
+  animation: sdw-burst 0.56s ease-out forwards;
+}
+
+@keyframes sdw-burst {
+  from { opacity: 1; transform: scale(0.55); }
+  to { opacity: 0; transform: scale(1.25); }
+}
+
+@media (hover: hover) {
+  .sdw:hover .sdw__face {
+    box-shadow: 0 18px 34px rgba(0, 0, 0, 0.6), 0 0 26px rgba(226, 232, 240, 0.35);
+  }
+}
+
 /* ---------- Discovery chrome ---------- */
 
 .scout-discovery__toolbar {
@@ -1269,11 +1536,16 @@
   .sdp-pack__shine,
   .sdp-pack__coin,
   .sdp-pack__seam,
-  .sdp-reveal__flash {
+  .sdp-reveal__flash,
+  .sdw__sheen,
+  .sdw__half,
+  .sdw__burst {
     animation: none !important;
+    transition: none !important;
   }
   .scout-card-particles,
-  .sdp-pack__shine {
+  .sdp-pack__shine,
+  .sdw__sheen {
     display: none;
   }
 }
