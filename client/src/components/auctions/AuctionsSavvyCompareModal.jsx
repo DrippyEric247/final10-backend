@@ -157,7 +157,6 @@ export default function AuctionsSavvyCompareModal({
   useEffect(() => {
     if (!open) return undefined;
     const scrollState = lockPageScroll();
-    window.dispatchEvent(new CustomEvent("f10:savvy-wallet-collapse"));
     return () => unlockPageScroll(scrollState);
   }, [open]);
 

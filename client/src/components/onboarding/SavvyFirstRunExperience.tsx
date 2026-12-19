@@ -70,11 +70,33 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
   const [showYoureInMoment, setShowYoureInMoment] = useState(false);
   const postRewardActionCountRef = useRef(0);
   const firstRewardSeenRef = useRef(false);
+  const noticesRef = useRef<HTMLDivElement>(null);
 
   // Reward and balance updates replace the auth object. Keep the current
   // first-run flow alive after finishing the cards until the account changes.
   const account = user ? user.id ?? user._id ?? true : null;
   const active = useMemo(() => shouldRunForUser(account), [account]);
+  useEffect(() => {
+    const notices = noticesRef.current;
+    if (!active || !notices || typeof ResizeObserver === "undefined") return;
+    const rootStyle = document.documentElement.style;
+    const sync = () => {
+      const height = notices.offsetHeight;
+      if (height) {
+        rootStyle.setProperty("--f10-first-run-notices-clearance", `calc(var(--f10-first-run-notice-top) + ${height + 8}px)`);
+      } else {
+        rootStyle.removeProperty("--f10-first-run-notices-clearance");
+      }
+    };
+    const observer = new ResizeObserver(sync);
+    observer.observe(notices);
+    sync();
+    return () => {
+      observer.disconnect();
+      rootStyle.removeProperty("--f10-first-run-notices-clearance");
+    };
+  }, [active]);
+
   const showBalanceNotice = useCallback(() => {
     if (claimBalanceNotice()) setBalanceNotice("visible");
   }, []);
@@ -247,6 +269,7 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
         </div>
       ) : null}
 
+      <div className="savvy-firstrun-notices" ref={noticesRef}>
       {showFirstActionGuide ? (
         <div className="savvy-firstrun-hint">
           <div className="savvy-firstrun-hint-title">Scan your first deal to start your run and build position</div>
@@ -297,6 +320,7 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
           <div className="savvy-firstrun-yourein-sub">Every action you take builds your Savvy position across the ecosystem.</div>
         </div>
       ) : null}
+      </div>
     </>
   );
 }

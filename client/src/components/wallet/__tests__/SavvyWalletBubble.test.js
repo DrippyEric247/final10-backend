@@ -1,17 +1,20 @@
 import React from "react";
+import "@testing-library/jest-dom";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import SavvyWalletBubble, { DESKTOP_IDLE_MS } from "../SavvyWalletBubble";
+import SavvyWalletBubble from "../SavvyWalletBubble";
 import UniversalBoostProgressBar from "../../UniversalBoostProgressBar";
 import { WALLET_AWARD_EVENT } from "../../../lib/pointsEngine";
 
 let mockMobile = false;
 let mockMultiplier = 1;
+let mockBalance = 1200;
+let mockAccount = "u1";
 const mockRefreshMultiplier = jest.fn();
-jest.mock("../../../context/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
+jest.mock("../../../context/AuthContext", () => ({ useAuth: () => ({ user: { id: mockAccount } }) }));
 jest.mock("../../../store/savvyStore", () => ({
   useSavvyPoints: () => ({
-    displaySavvy: 1200,
+    displaySavvy: mockBalance,
     multiplier: mockMultiplier,
     multiplierDetails: {
       coreMultiplier: 1.15,
@@ -22,7 +25,7 @@ jest.mock("../../../store/savvyStore", () => ({
     refreshMultiplier: mockRefreshMultiplier,
     streak: 3,
     recentFeed: [],
-    savvyPoints: 1200,
+    savvyPoints: mockBalance,
   }),
 }));
 jest.mock("../../../hooks/useMediaQuery", () => ({ useMediaQuery: () => mockMobile }));
@@ -34,43 +37,78 @@ jest.mock("../../../lib/savvyWalletSound", () => ({
   playUiClick: jest.fn(),
 }));
 
-describe("SavvyWalletBubble desktop balance panel", () => {
-  beforeEach(() => {
-    mockMobile = false;
-    mockMultiplier = 1;
-    jest.useFakeTimers();
+const minimizeButton = () => screen.getByRole("button", { name: "Minimize Savvy Wallet" });
+const expandButton = () => screen.getByRole("button", { name: "Expand Savvy Wallet" });
+
+beforeEach(() => {
+  localStorage.clear();
+  mockMobile = false;
+  mockMultiplier = 1;
+  mockBalance = 1200;
+  mockAccount = "u1";
+});
+afterEach(() => jest.useRealTimers());
+
+test("the same chevron preserves focus and keeps the selected state while idle", () => {
+  jest.useFakeTimers();
+  const { container } = render(<SavvyWalletBubble />);
+  const button = minimizeButton();
+  expect(button).toHaveAttribute("aria-expanded", "true");
+  expect(button.querySelector("svg")).toHaveClass("lucide-chevron-down");
+  expect(screen.getByRole("button", { name: "Camo Locker" })).toBeInTheDocument();
+  act(() => { jest.advanceTimersByTime(60000); });
+  expect(minimizeButton()).toBe(button);
+
+  button.focus();
+  fireEvent.click(button);
+  expect(expandButton()).toBe(button);
+  expect(button).toHaveFocus();
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  expect(button.querySelector("svg")).toHaveClass("lucide-chevron-up");
+  expect(container.querySelector(`#${button.getAttribute("aria-controls")}`)).toHaveAttribute("inert");
+  expect(screen.queryByRole("button", { name: "Camo Locker" })).toBeNull();
+
+  fireEvent.click(button);
+  expect(minimizeButton()).toBe(button);
+  expect(button).toHaveFocus();
+});
+
+test("the preference survives remount and layout changes and does not leak to another account", () => {
+  const firstView = render(<SavvyWalletBubble />);
+  fireEvent.click(minimizeButton());
+  firstView.unmount();
+
+  const { rerender } = render(<SavvyWalletBubble />);
+  expect(expandButton()).toBeVisible();
+  mockMobile = true;
+  rerender(<SavvyWalletBubble />);
+  expect(expandButton()).toBeVisible();
+  fireEvent.click(expandButton());
+  expect(screen.getByRole("dialog", { name: "Savvy Wallet" })).toBeVisible();
+
+  mockAccount = "u2";
+  rerender(<SavvyWalletBubble />);
+  expect(expandButton()).toBeVisible();
+  mockAccount = "u1";
+  rerender(<SavvyWalletBubble />);
+  expect(minimizeButton()).toBeVisible();
+});
+
+test("a minimized desktop wallet updates the balance and records the award without reopening", () => {
+  const { rerender } = render(<SavvyWalletBubble />);
+  fireEvent.click(minimizeButton());
+
+  mockBalance = 1205;
+  rerender(<SavvyWalletBubble />);
+  act(() => {
+    window.dispatchEvent(new CustomEvent(WALLET_AWARD_EVENT, { detail: { amount: 5, mirrorOnly: true } }));
   });
-  afterEach(() => jest.useRealTimers());
+  expect(expandButton()).toHaveAttribute("aria-expanded", "false");
+  const pill = screen.getByRole("button", { name: /Savvy Wallet: 1,205 points/ });
+  expect(pill).toHaveTextContent("+5 Savvy");
 
-  test("collapses to the balance pill after 15 seconds and reopens on a new award", () => {
-    expect(DESKTOP_IDLE_MS).toBe(15000);
-    render(<SavvyWalletBubble />);
-    expect(screen.getByText("Savvy Wallet")).toBeTruthy();
-
-    act(() => { jest.advanceTimersByTime(DESKTOP_IDLE_MS - 100); });
-    expect(screen.getByText("Savvy Wallet")).toBeTruthy();
-
-    act(() => { jest.advanceTimersByTime(200); });
-    expect(screen.queryByText("Savvy Wallet")).toBeNull();
-    expect(screen.getByRole("button", { name: /Savvy Wallet: 1,200 points/ })).toBeTruthy();
-
-    act(() => {
-      window.dispatchEvent(new CustomEvent(WALLET_AWARD_EVENT, { detail: { amount: 5, mirrorOnly: true } }));
-    });
-    expect(screen.getByText("Savvy Wallet")).toBeTruthy();
-    act(() => { jest.advanceTimersByTime(DESKTOP_IDLE_MS + 100); });
-    expect(screen.queryByText("Savvy Wallet")).toBeNull();
-  });
-
-  test("stays open while hovered", () => {
-    const { container } = render(<SavvyWalletBubble />);
-    fireEvent.mouseEnter(container.querySelector("#savvy-wallet-root"));
-    act(() => { jest.advanceTimersByTime(DESKTOP_IDLE_MS * 2); });
-    expect(screen.getByText("Savvy Wallet")).toBeTruthy();
-    fireEvent.mouseLeave(container.querySelector("#savvy-wallet-root"));
-    act(() => { jest.advanceTimersByTime(DESKTOP_IDLE_MS + 100); });
-    expect(screen.queryByText("Savvy Wallet")).toBeNull();
-  });
+  fireEvent.click(expandButton());
+  expect(screen.getByRole("list")).toHaveTextContent("+5");
 });
 
 test("the docked wallet and Power Bar read the same multiplier immediately, including while the bar fill animates", () => {
@@ -107,7 +145,14 @@ test("the docked wallet and Power Bar read the same multiplier immediately, incl
   fireEvent.touchStart(panel, { touches: [{ clientY: 100 }] });
   fireEvent.touchEnd(panel, { changedTouches: [{ clientY: 220 }] });
   expect(screen.getByRole("dialog", { name: "Savvy Wallet" })).toBe(panel);
-  fireEvent.keyDown(screen.getByRole("button", { name: "Minimize wallet" }), { key: "Escape" });
+  const walletAction = screen.getByRole("button", { name: "Earnings detail" });
+  walletAction.focus();
+  fireEvent.keyDown(walletAction, { key: "Escape" });
   expect(pill()).toBeTruthy();
+  expect(expandButton()).toHaveFocus();
   expect(container.querySelector(".savvy-wallet-mobile-backdrop")).toBeNull();
+
+  fireEvent.click(expandButton());
+  fireEvent.click(screen.getByRole("button", { name: "Close Savvy Wallet" }));
+  expect(expandButton()).toBeVisible();
 });

@@ -143,25 +143,28 @@
   opacity: 0.45;
 }
 
-.savvy-firstrun-hint,
-.savvy-firstrun-reward,
-.savvy-firstrun-momentum,
-.savvy-firstrun-reinforce,
-.savvy-firstrun-yourein {
+:root {
+  --f10-first-run-notice-top: max(env(safe-area-inset-top, 0px), clamp(10px, 6vh, 60px));
+}
+
+.savvy-firstrun-notices {
   position: fixed;
-  left: 50%;
+  top: calc(var(--f10-viewport-top, 0px) + var(--f10-first-run-notice-top));
+  left: calc(var(--f10-viewport-left, 0px) + var(--f10-viewport-width, 100vw) * 0.5);
   transform: translateX(-50%);
-  z-index: 2147483583;
-  width: min(92vw, 430px);
+  z-index: 2147482001; /* Above the wallet's mobile backdrop. */
+  width: min(430px, calc(var(--f10-viewport-width, 100vw) - 2 * max(12px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))));
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.savvy-firstrun-notices > div {
   border-radius: 12px;
   border: 1px solid rgba(71, 85, 105, 0.55);
   background: rgba(15, 23, 42, 0.96);
   box-shadow: 0 14px 44px rgba(0, 0, 0, 0.45);
   padding: 10px 12px;
-}
-
-.savvy-firstrun-hint {
-  bottom: 82px;
 }
 
 .savvy-firstrun-hint-title {
@@ -175,6 +178,7 @@
   border: 1px solid rgba(56, 189, 248, 0.5);
   background: rgba(8, 47, 73, 0.55);
   color: #ecfeff;
+  pointer-events: auto;
   border-radius: 8px;
   padding: 6px 10px;
   font-size: 0.82rem;
@@ -182,7 +186,6 @@
 }
 
 .savvy-firstrun-reward {
-  bottom: 144px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -201,24 +204,18 @@
 }
 
 .savvy-firstrun-momentum {
-  bottom: 88px;
   color: #bae6fd;
   font-weight: 700;
   font-size: 0.85rem;
 }
 
 .savvy-firstrun-reinforce {
-  top: calc(var(--f10-viewport-top, 0px) + max(env(safe-area-inset-top, 0px), clamp(10px, 12vh, 96px)));
-  left: calc(var(--f10-viewport-left, 0px) + var(--f10-viewport-width, 100vw) * 0.5);
-  z-index: 2147481950;
-  width: min(430px, calc(var(--f10-viewport-width, 100vw) - 2 * max(12px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))));
   color: #dbeafe;
   font-size: 0.82rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  pointer-events: none;
   opacity: 1;
   transition: opacity 240ms ease-out;
 }
@@ -240,10 +237,7 @@
   pointer-events: auto;
 }
 
-.savvy-firstrun-reinforce.is-fading .savvy-firstrun-reinforce-close,
-.savvy-firstrun-reward,
-.savvy-firstrun-momentum,
-.savvy-firstrun-yourein {
+.savvy-firstrun-reinforce.is-fading .savvy-firstrun-reinforce-close {
   pointer-events: none;
 }
 
@@ -253,9 +247,7 @@
   }
 }
 
-.savvy-firstrun-yourein {
-  top: 78px;
-  bottom: auto;
+.savvy-firstrun-notices > .savvy-firstrun-yourein {
   text-align: center;
   border-color: rgba(250, 204, 21, 0.45);
   background: linear-gradient(145deg, rgba(44, 30, 6, 0.96), rgba(15, 23, 42, 0.96));
