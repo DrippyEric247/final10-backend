@@ -1,4 +1,7 @@
 import { dealCardFrontFacts } from "../dealCardFrontFacts";
+import { libraryEntryToIntelligence, watchPayloadFromItem } from "../dealCardLibraryClient";
+
+jest.mock("../../services/authService", () => ({}));
 
 describe("deal card front facts", () => {
   test("shows clothing measurements that were supplied and leaves the rest unspecified", () => {
@@ -46,10 +49,36 @@ describe("deal card front facts", () => {
       },
       productIdentity: { brand: "Nike" },
     });
-    expect(facts.specs[0]).toEqual({ label: "Shoe size", value: "10" });
+    expect(facts.specs).toEqual([{ label: "Shoe size", value: "10" }]);
     expect(facts.model).toBe("Not specified");
     expect(facts.brand).toBe("Nike");
     expect(facts.description).toBe("Worn twice.");
     expect(facts.shipping).toBe("Free shipping");
+  });
+
+  test("shows a supplied size outside apparel and never treats missing shipping as zero", () => {
+    const listing = { category: "Home & Garden", size: "Queen", shippingCost: null };
+    const facts = dealCardFrontFacts({ listing });
+    expect(facts.specs).toContainEqual({ label: "Size", value: "Queen" });
+    expect(facts.shipping).toBe("Not specified");
+    expect(dealCardFrontFacts({ listing: { ...listing, shippingCost: "5.99" } }).shipping).toBe("Shipping $5.99");
+    expect(dealCardFrontFacts({ listing, totalCost: { shipping: 7 } }).shipping).toBe("Shipping $7.00");
+  });
+
+  test("restores information from watchlist snapshots and older saved shipping text", () => {
+    const saved = watchPayloadFromItem({
+      itemId: "123",
+      title: "Vintage display frame",
+      size: "Large",
+      price: 35,
+      shortDescription: "Includes a wall mount.",
+      shippingSummary: "Tracked shipping",
+    });
+    const facts = dealCardFrontFacts(libraryEntryToIntelligence({ ...saved, listingId: "123" }));
+    expect(facts.specs).toContainEqual({ label: "Size", value: "Large" });
+    expect(facts.description).toBe("Includes a wall mount.");
+    expect(facts.shipping).toBe("Tracked shipping");
+    const older = libraryEntryToIntelligence({ listingId: "456", title: "Vintage frame", shipping: "Local pickup" });
+    expect(dealCardFrontFacts(older).shipping).toBe("Local pickup");
   });
 });

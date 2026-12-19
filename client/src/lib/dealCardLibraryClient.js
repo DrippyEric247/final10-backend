@@ -15,7 +15,7 @@ export function watchPayloadFromItem(item, intelligence) {
     model: intel?.productIdentity?.model,
     category: listing.category,
     description: listing.shortDescription,
-    shipping: listing.freeShipping ? "Free shipping" : listing.shippingCost != null ? `Shipping ${listing.shippingCost}` : "",
+    shipping: listing.shippingSummary || (listing.freeShipping ? "Free shipping" : listing.shippingCost != null ? `Shipping ${listing.shippingCost}` : ""),
     aspects: listing.aspects,
     rarityTier: intel?.rarity?.tier,
     isAuction: listing.isAuction,
@@ -30,19 +30,24 @@ export function watchPayloadFromItem(item, intelligence) {
 }
 
 export function libraryEntryToIntelligence(entry) {
+  const savedListing = entry.cardSnapshot?.listing;
+  const savedIdentity = entry.cardSnapshot?.productIdentity;
   const intel = listingToDealIntelligence({
     itemId: entry.listingId,
     title: entry.title,
     price: entry.price,
     imageUrl: entry.image,
     url: entry.url,
-    condition: entry.condition,
-    shortDescription: entry.description,
-    category: entry.category,
-    brand: entry.brand,
-    model: entry.model,
-    localizedAspects: entry.aspects,
-    freeShipping: entry.shipping === "Free shipping",
+    condition: entry.condition || savedListing?.condition,
+    shortDescription: entry.description || savedListing?.shortDescription,
+    category: entry.category || savedListing?.category,
+    brand: entry.brand || savedIdentity?.brand,
+    model: entry.model || savedIdentity?.model,
+    localizedAspects: entry.aspects || savedListing?.aspects,
+    size: savedListing?.size,
+    shippingCost: savedListing?.shippingCost,
+    shippingSummary: savedListing?.shippingSummary || (savedListing?.shippingCost == null ? entry.shipping : null),
+    freeShipping: entry.shipping === "Free shipping" || savedListing?.freeShipping,
     isAuction: entry.isAuction,
     itemEndDate: entry.endsAt,
   });

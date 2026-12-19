@@ -46,6 +46,7 @@ export function cardCategory(listing = {}, identity = {}) {
 }
 
 function money(price, currency) {
+  if ((typeof price !== "number" && typeof price !== "string") || String(price).trim() === "") return null;
   const amount = Number(price);
   if (!Number.isFinite(amount)) return null;
   try {
@@ -55,11 +56,13 @@ function money(price, currency) {
   }
 }
 
-function shippingText(listing) {
+function shippingText(listing, totalCost) {
   const summary = clean(listing.shippingSummary);
   if (summary) return summary;
-  if (listing.freeShipping === true || listing.shippingCost === 0) return "Free shipping";
-  const cost = money(listing.shippingCost, listing.currency);
+  if (listing.freeShipping === true) return "Free shipping";
+  const rawCost = clean(listing.shippingCost) ?? clean(totalCost?.shipping);
+  if (rawCost !== null && Number(rawCost) === 0) return "Free shipping";
+  const cost = money(rawCost, listing.currency);
   return cost ? `Shipping ${cost}` : null;
 }
 
@@ -80,30 +83,32 @@ export function dealCardFrontFacts(intelligence) {
   const aspects = aspectMap(listing);
   const category = cardCategory(listing, identity);
   const spec = (label, value) => ({ label, value: shown(value) });
+  const size = lookup(aspects, ["size", "clothing size"]) || clean(listing.size);
+  const shoeSize = lookup(aspects, ["shoe size", "us shoe size"]);
   const specs = category === "clothing"
     ? [
-        spec("Size", lookup(aspects, ["size", "clothing size"])),
+        spec("Size", size),
         spec("Waist", lookup(aspects, ["waist", "waist size"])),
         spec("Inseam", lookup(aspects, ["inseam"])),
         spec("Fit", lookup(aspects, ["fit", "fit type"])),
       ]
     : category === "sneakers"
-      ? [
-          spec("Shoe size", lookup(aspects, ["shoe size", "us shoe size", "size"])),
-          spec("Model", clean(identity.model) || lookup(aspects, ["model"])),
-        ]
-      : [spec("Category", clean(listing.category) || clean(identity.category))];
+      ? [spec("Shoe size", shoeSize || size)]
+      : [
+          ...(shoeSize ? [spec("Shoe size", shoeSize)] : size ? [spec("Size", size)] : []),
+          spec("Category", clean(listing.category) || clean(identity.category)),
+        ];
 
   const description = clean(listing.shortDescription);
   return {
     title: shown(listingTitleText(intelligence)),
     price: shown(money(listing.price, listing.currency)),
-    brand: shown(clean(identity.brand) || lookup(aspects, ["brand"])),
-    model: shown(clean(identity.model) || lookup(aspects, ["model"])),
+    brand: shown(clean(identity.brand) || lookup(aspects, ["brand"]) || clean(listing.brand)),
+    model: shown(clean(identity.model) || lookup(aspects, ["model"]) || clean(listing.model)),
     specs,
     condition: shown(listing.condition),
     description: description ? description.slice(0, 280) : NOT_SPECIFIED,
-    shipping: shown(shippingText(listing)),
+    shipping: shown(shippingText(listing, intelligence?.totalCost)),
     category,
   };
 }

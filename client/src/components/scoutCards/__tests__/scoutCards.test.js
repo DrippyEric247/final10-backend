@@ -95,15 +95,27 @@ describe("ScoutDealCard", () => {
 
   test("scrolling the front details does not flip the card", () => {
     render(<ScoutDealCard intelligence={liveIntel({
-      category: "Shoes",
-      localizedAspects: [{ name: "Shoe Size", value: "10" }],
+      title: "Vintage collectible display frame",
+      category: "Collectibles",
+      brand: "Example Brand",
+      model: "Collector Edition",
+      size: "Large",
+      condition: "Pre-owned",
       shortDescription: "A long listing note that belongs in the scroll area.",
+      shippingSummary: "Tracked shipping in 3–5 days",
     })} liveListing />);
-    const details = screen.getByLabelText("Listing details");
-    expect(details.textContent).toMatch(/Shoe size/);
-    expect(details.textContent).toMatch(/Not specified/);
+    const details = screen.getByRole("region", { name: "Listing details" });
+    expect(details.tabIndex).toBe(0);
+    expect(details.querySelector("h2").textContent).toBe("Vintage collectible display frame");
+    ["Example Brand", "Collector Edition", "Large", "Pre-owned",
+      "A long listing note", "Tracked shipping in 3–5 days"].forEach((text) => {
+      expect(details.textContent).toContain(text);
+    });
     fireEvent.wheel(details);
+    fireEvent.touchMove(details);
+    fireEvent.click(details);
     expect(screen.queryByRole("link", { name: "View Deal" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Tap to reveal stats/i })).toBeTruthy();
   });
 
   test("auction countdown uses live seconds", () => {

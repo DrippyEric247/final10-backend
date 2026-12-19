@@ -56,11 +56,11 @@ function DealCardFacts({ intelligence }) {
       onWheel={stop}
       onTouchMove={stop}
       tabIndex={0}
+      role="region"
       aria-label="Listing details"
     >
       <h2 className="scout-card-title">{facts.title}</h2>
       <dl>
-        <div><dt>Listing price</dt><dd>{facts.price}</dd></div>
         <div><dt>Brand</dt><dd>{facts.brand}</dd></div>
         <div><dt>Model</dt><dd>{facts.model}</dd></div>
         {facts.specs.map((row) => (
@@ -263,17 +263,16 @@ function ScoutDealCard({
           <div className={`scout-card ${flipped ? "is-flipped" : ""}`}>
           <div className="scout-card-face scout-card-face--front" aria-hidden={flipped} inert={flipped ? "" : undefined}>
             <span className="scout-card-frame" aria-hidden />
-            <span className="scout-card-holo" aria-hidden />
-            {particles > 0 ? (
-              <span className="scout-card-particles" aria-hidden>
-                {Array.from({ length: particles }).map((_, i) => (
-                  <i key={i} style={{ "--p": i }} />
-                ))}
-              </span>
-            ) : null}
-            {tier === "legendary" || tier === "mythic" ? <span className="scout-card-rays" aria-hidden /> : null}
-
             <div className="scout-card-photo">
+              <span className="scout-card-holo" aria-hidden />
+              {tier === "legendary" || tier === "mythic" ? <span className="scout-card-rays" aria-hidden /> : null}
+              {particles > 0 ? (
+                <span className="scout-card-particles" aria-hidden>
+                  {Array.from({ length: particles }).map((_, i) => (
+                    <i key={i} style={{ "--p": i }} />
+                  ))}
+                </span>
+              ) : null}
               {listing.imageUrl && failedImage !== listing.imageUrl ? (
                 <img
                   src={listing.imageUrl}
