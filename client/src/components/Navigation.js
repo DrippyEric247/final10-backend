@@ -114,6 +114,10 @@ const Navigation = () => {
         const y = window.scrollY || 0;
         const dy = y - lastY;
         lastY = y;
+        // Keyboard panning is not a request to change the navigation's
+        // stored collapsed state. Keep the baseline current as it moves.
+        const chrome = document.documentElement.classList;
+        if (chrome.contains('f10-mobile-typing') || chrome.contains('f10-mobile-typing-restoring')) return;
         if (y <= NAV_SCROLL_TOP_ZONE) {
           applyCollapsed(false);
           return;

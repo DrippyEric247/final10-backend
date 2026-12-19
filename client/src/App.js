@@ -123,6 +123,7 @@ import AppTelemetry from "./components/AppTelemetry";
 import AppErrorBoundary from "./components/AppErrorBoundary";
 import { useEntitlement } from "./hooks/useEntitlement";
 import { useFloatingVisualViewport } from "./hooks/useFloatingVisualViewport";
+import { useMobileTypingMode } from "./hooks/useMobileTypingMode";
 import { setCurrentSubscriptionTier } from "./lib/tierMultiplier";
 import { isBetaTester, registerBetaTesterGetter } from "./lib/betaTesterAccess";
 import { applyBetaModeFromPublicConfig, registerLoggedInGetter } from "./lib/betaModeAccess";
@@ -219,6 +220,7 @@ export default function App() {
   useFloatingVisualViewport();
   const { user, logout } = useAuth();
   const location = useLocation();
+  useMobileTypingMode(location.key);
   const isOnboardingRoute = /^\/onboarding\b/.test(location.pathname);
   const isSavvyWatchRoute = /^\/watch\b/.test(location.pathname);
   const isUniverseDemoRoute = /^\/(savvy-universe|scout-cards-prototype)\b/.test(location.pathname);

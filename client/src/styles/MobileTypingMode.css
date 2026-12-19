@@ -1,0 +1,98 @@
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  /* The app's padded, full-width containers can exceed the viewport when
+     there is no utility stylesheet supplying the box model reset. */
+  body {
+    margin: 0;
+  }
+
+  html, body, #root {
+    overflow-x: clip;
+  }
+
+  .container {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+
+  /* iOS decides whether to zoom from the computed font size before focus.
+     Leave the viewport meta tag alone so customers can still pinch to zoom. */
+  :is(input:not([type]), input:is([type="text"], [type="search"], [type="email"],
+    [type="password"], [type="tel"], [type="url"], [type="number"], [type="date"],
+    [type="datetime-local"], [type="time"], [type="month"], [type="week"], [type="file"]),
+    textarea, select, [contenteditable]:not([contenteditable="false"])) {
+    font-size: max(16px, 1em) !important;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  fieldset {
+    min-width: 0;
+  }
+
+  /* Hide the launchers, not the assistant dock: its chat form lives there.
+     Visibility removes the controls from hit testing and tab order without
+     unmounting them, changing preferences, or interrupting reward tracking. */
+  html.f10-mobile-typing :is(
+    .savvy-wallet-dock-item, .savvy-wallet-mobile-backdrop, .savvy-wallet-legend-glow,
+    .savvy-scout-btn, .f10-contracts-bubble, .events-floating-tab, .savvy-guide-fab,
+    .f10-scout-surface-popup, .savvy-firstrun-notices, .f10-power-toast-host,
+    .f10-event-hud-bubbles, .f10-tab-journey-panel, .f10-audio-unlock-prompt,
+    .smart-cart-toast, .events-toast, .f10-music-toast, .perk-confirm-toast,
+    .f10-cc-unlock-toast, .ft-toast, .hidden-achievement-toast, .points-earned-toast,
+    .main-navigation, .app-auth-header, .f10-nav-pull-handle, .f10-universal-boost-bar
+  ):not(:focus-within) {
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
+  html.f10-mobile-typing {
+    scroll-padding-top: 12px;
+  }
+
+  /* On Safari and modern Android Chrome the visual viewport can shrink
+     without shrinking the document. Leave room to scroll to the last field. */
+  html.f10-mobile-keyboard-open #root {
+    padding-bottom: var(--f10-typing-inset, 0px);
+  }
+
+  html.f10-mobile-keyboard-open .fixed.inset-0:focus-within {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--f10-typing-top, 0px);
+    bottom: auto;
+    height: var(--f10-typing-height, 100dvh);
+    overflow-y: auto;
+    align-items: safe center;
+  }
+
+  html.f10-mobile-keyboard-open .fixed.inset-0:focus-within > :focus-within {
+    max-height: 100%;
+    min-width: 0;
+    overflow-y: auto;
+  }
+
+  html.f10-mobile-keyboard-open .f10-assistant-panel:focus-within {
+    position: fixed;
+    top: calc(var(--f10-typing-top, 0px) + 8px);
+    bottom: auto;
+    max-height: calc(var(--f10-typing-height, 100dvh) - 16px);
+    max-width: calc(100vw - 24px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.f10-mobile-typing-restoring :is(
+    .savvy-wallet-dock-item, .savvy-scout-btn, .f10-contracts-bubble,
+    .events-floating-tab, .savvy-guide-fab, .f10-scout-surface-popup,
+    .savvy-firstrun-notices, .f10-power-toast-host
+  ) {
+    animation: f10-typing-restore 160ms ease-out;
+  }
+}
+
+@keyframes f10-typing-restore {
+  from { opacity: 0; }
+}
