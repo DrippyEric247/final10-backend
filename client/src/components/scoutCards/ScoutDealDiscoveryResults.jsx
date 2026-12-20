@@ -203,7 +203,7 @@ export default function ScoutDealDiscoveryResults({
         intelligence={row.intelligence}
         liveListing
         compact
-        liveSeconds={liveSecondsFor(row)}
+        liveSeconds={row.intelligence?.listing?.secondsRemaining ?? null}
         revealDelayMs={revealDelayMs}
         claimUnwrapTutorial={tutorialAfterUnwrap ? claimFlipTutorial : null}
         onSave={saveHandlerFor(row)}

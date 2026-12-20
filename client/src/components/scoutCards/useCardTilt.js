@@ -54,20 +54,33 @@ export function useCardTilt() {
   return { ref, onPointerMove, onPointerLeave };
 }
 
-/** Runs rarity FX loops only while the card is on screen. */
+/** Runs rarity FX loops only while the card is on screen and the tab is visible. */
 export function useInView(rootMargin = "120px") {
   const ref = useRef(null);
   const [inView, setInView] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
+    let intersecting = typeof IntersectionObserver === "undefined";
+    const sync = () => {
+      const pageVisible = typeof document === "undefined" || document.visibilityState !== "hidden";
+      setInView(Boolean(intersecting && pageVisible));
+    };
     if (typeof IntersectionObserver === "undefined") {
-      setInView(true);
-      return undefined;
+      sync();
+      document.addEventListener("visibilitychange", sync);
+      return () => document.removeEventListener("visibilitychange", sync);
     }
-    const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { rootMargin });
+    const io = new IntersectionObserver(([entry]) => {
+      intersecting = Boolean(entry?.isIntersecting);
+      sync();
+    }, { rootMargin });
     io.observe(el);
-    return () => io.disconnect();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      io.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, [rootMargin]);
   return [ref, inView];
 }

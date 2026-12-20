@@ -92,6 +92,13 @@ import {
 } from '../components/deals/SavvyHuntExperience';
 import { composeSavvyHunt, inferHuntCategory } from '../lib/savvyHuntQuestions';
 import { huntCategoryById } from '../lib/huntCatalog';
+import {
+  clearSavvyHuntSession,
+  HUNT_SESSION_FRESH_MS,
+  listingsQueryDataFromSession,
+  readSavvyHuntSession,
+  writeSavvyHuntSession,
+} from '../lib/savvyHuntSession';
 
 /** Survives React Strict Mode remounts so `?q=` hydration does not double-consume boosts. */
 let __localDealsLastInitUrlKey = null;
@@ -125,24 +132,32 @@ function fmtTime(seconds) {
 const LocalDeals = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const [searchInput, setSearchInput] = useState('');
-  const [query, setQuery] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [mode, setMode] = useState(() => readPersistedSearchMode());
-  const [openHuntId, setOpenHuntId] = useState('');
-  const [huntSelections, setHuntSelections] = useState(() => emptySelections());
-  const [huntConstraints, setHuntConstraints] = useState(null);
-  const [huntStage, setHuntStage] = useState('search');
-  const [huntIntent, setHuntIntent] = useState('browsing');
+  const restoredHuntRef = useRef(null);
+  if (restoredHuntRef.current === null) {
+    const urlQuery = new URLSearchParams(location.search || '').get('q');
+    restoredHuntRef.current = urlQuery && String(urlQuery).trim() ? false : (readSavvyHuntSession() || false);
+  }
+  const restoredHunt = restoredHuntRef.current || null;
+  const restoreScrollRef = useRef(restoredHunt ? restoredHunt.scrollY : null);
+  const skipExtraResetRef = useRef(Boolean(restoredHunt));
+  const [searchInput, setSearchInput] = useState(() => restoredHunt?.searchInput || '');
+  const [query, setQuery] = useState(() => restoredHunt?.query || '');
+  const [categoryId, setCategoryId] = useState(() => restoredHunt?.categoryId || '');
+  const [mode, setMode] = useState(() => restoredHunt?.mode || readPersistedSearchMode());
+  const [openHuntId, setOpenHuntId] = useState(() => restoredHunt?.openHuntId || '');
+  const [huntSelections, setHuntSelections] = useState(() => restoredHunt?.huntSelections || emptySelections());
+  const [huntConstraints, setHuntConstraints] = useState(() => restoredHunt?.huntConstraints || null);
+  const [huntStage, setHuntStage] = useState(() => (restoredHunt ? 'results' : 'search'));
+  const [huntIntent, setHuntIntent] = useState(() => restoredHunt?.huntIntent || 'browsing');
   const [showAdvancedHunt, setShowAdvancedHunt] = useState(false);
-  const [packSoundOn, setPackSoundOn] = useState(false);
+  const [packSoundOn, setPackSoundOn] = useState(() => Boolean(restoredHunt?.packSoundOn));
   const [buyerProtectionMode, setBuyerProtectionMode] = useState(() =>
-    initialBuyerProtectionMode({ query: '', category: '' })
+    restoredHunt?.buyerProtectionMode || initialBuyerProtectionMode({ query: restoredHunt?.query || '', category: restoredHunt?.categoryId || '' })
   );
-  const [showPass, setShowPass] = useState(false);
-  const [seen, setSeen] = useState({});
+  const [showPass, setShowPass] = useState(() => Boolean(restoredHunt?.showPass));
+  const [seen, setSeen] = useState(() => restoredHunt?.seen || {});
   const [boostedUsed, setBoostedUsed] = useState(() => readBestMoveUsage().used);
-  const [boostedActive, setBoostedActive] = useState(false);
+  const [boostedActive, setBoostedActive] = useState(() => Boolean(restoredHunt?.boostedActive));
   const [boostExhaustedOpen, setBoostExhaustedOpen] = useState(false);
   const [pendingBoostQuery, setPendingBoostQuery] = useState('');
   const [huntLaneLoadingMessage, setHuntLaneLoadingMessage] = useState(null);
@@ -152,9 +167,9 @@ const LocalDeals = () => {
   const lanesRef = useRef(null);
   const scrollWhenReadyRef = useRef(false);
   const loadingMoreRef = useRef(false);
-  const [extraItems, setExtraItems] = useState([]);
-  const [pageOffset, setPageOffset] = useState(0);
-  const [hasNextPage, setHasNextPage] = useState(false);
+  const [extraItems, setExtraItems] = useState(() => restoredHunt?.extraItems || []);
+  const [pageOffset, setPageOffset] = useState(() => restoredHunt?.pageOffset || 0);
+  const [hasNextPage, setHasNextPage] = useState(() => Boolean(restoredHunt?.hasNextPage));
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState('');
   const [tierTick, bumpTier] = useReducer((n) => n + 1, 0);
@@ -382,9 +397,21 @@ const LocalDeals = () => {
       buyerProtectionActive && buyerProtectionMode === BUYER_PROTECTION_FILTER_MODES.PROTECTED_PICKS
         ? 'protected_picks'
         : '',
+    initialData:
+      restoredHunt && restoredHunt.query === query
+        ? listingsQueryDataFromSession(restoredHunt)
+        : undefined,
+    staleTime:
+      restoredHunt && restoredHunt.query === query && restoredHunt.fresh
+        ? HUNT_SESSION_FRESH_MS
+        : 0,
   });
 
   useEffect(() => {
+    if (skipExtraResetRef.current) {
+      skipExtraResetRef.current = false;
+      return;
+    }
     setExtraItems([]);
     setPageOffset(0);
     setLoadMoreError('');
@@ -529,8 +556,8 @@ const LocalDeals = () => {
   ]);
 
   const quickSnipesRanked = useMemo(
-    () => rankQuickSnipeListings(visibleItems, liveTick),
-    [visibleItems, liveTick]
+    () => rankQuickSnipeListings(visibleItems, 0),
+    [visibleItems]
   );
 
   const loadMoreOpportunities = useCallback(async () => {
@@ -572,7 +599,7 @@ const LocalDeals = () => {
 
   const localBestMove = useMemo(() => {
     if (mode !== 'best_move') return null;
-    const dual = selectTripleBestMoves(visibleItems, { query, category: categoryId, liveTick });
+    const dual = selectTripleBestMoves(visibleItems, { query, category: categoryId, liveTick: 0 });
     const slot = [dual.auction, dual.buyNow, dual.resell]
       .filter((candidate) => candidate.qualifying && candidate.row?.genuine && candidate.item)
       .sort((a, b) => (b.score || 0) - (a.score || 0))[0];
@@ -592,7 +619,7 @@ const LocalDeals = () => {
       marketCredible: slot.marketCredible,
       message: '',
     };
-  }, [mode, visibleItems, categoryId, query, liveTick]);
+  }, [mode, visibleItems, categoryId, query]);
 
   const needsExternalFallback =
     Boolean(query) &&
@@ -611,6 +638,91 @@ const LocalDeals = () => {
   const fallbackBestMove = localBestMove || externalFallbackQuery.data || null;
 
   useEffect(() => {
+    if (restoreScrollRef.current == null) return undefined;
+    if (huntStage !== 'results') return undefined;
+    const y = restoreScrollRef.current;
+    restoreScrollRef.current = null;
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo(0, y);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [huntStage, visibleItems.length]);
+
+  useEffect(() => {
+    if (huntStage !== 'results' || !query) return undefined;
+    const persist = () => {
+      const firstPage = listings.data?.normalizedItems || [];
+      if (!firstPage.length && !extraItems.length) return;
+      writeSavvyHuntSession({
+        huntStage,
+        searchInput,
+        query,
+        categoryId,
+        mode,
+        huntIntent,
+        huntSelections,
+        huntConstraints,
+        openHuntId,
+        buyerProtectionMode,
+        boostedActive,
+        showPass,
+        packSoundOn,
+        extraItems,
+        pageOffset,
+        hasNextPage,
+        items: firstPage.length ? firstPage : extraItems,
+        pagination: listings.data?.pagination || { hasNextPage },
+        listingsStale: Boolean(listings.data?.stale),
+        scrollY: window.scrollY,
+        seen,
+        showAllSnipes: Boolean(readSavvyHuntSession()?.showAllSnipes),
+        fetchedAt: listings.dataUpdatedAt > 0
+          ? listings.dataUpdatedAt
+          : (restoredHunt?.query === query ? restoredHunt.fetchedAt : Date.now()),
+      });
+    };
+    persist();
+    let scrollTimer = 0;
+    const onScroll = () => {
+      window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(persist, 180);
+    };
+    const onHide = () => persist();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      persist();
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [
+    huntStage,
+    searchInput,
+    query,
+    categoryId,
+    mode,
+    huntIntent,
+    huntSelections,
+    huntConstraints,
+    openHuntId,
+    buyerProtectionMode,
+    boostedActive,
+    showPass,
+    packSoundOn,
+    extraItems,
+    pageOffset,
+    hasNextPage,
+    listings.data,
+    listings.dataUpdatedAt,
+    restoredHunt,
+    seen,
+  ]);
+
+  useEffect(() => {
+    if (restoreScrollRef.current != null) return undefined;
     if (!scrollWhenReadyRef.current || !hasSearchContext) return undefined;
     if (listings.isLoading || listings.isFetching) return undefined;
     scrollWhenReadyRef.current = false;
@@ -726,9 +838,20 @@ const LocalDeals = () => {
   const [activityIndex, setActivityIndex] = useState(0);
 
   useEffect(() => {
-    const id = window.setInterval(() => setLiveTick((n) => n + 1), 1000);
-    return () => window.clearInterval(id);
-  }, []);
+    if (huntStage !== 'results') return undefined;
+    let id = 0;
+    const start = () => {
+      window.clearInterval(id);
+      if (document.visibilityState === 'hidden') return;
+      id = window.setInterval(() => setLiveTick((n) => n + 1), 1000);
+    };
+    start();
+    document.addEventListener('visibilitychange', start);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', start);
+    };
+  }, [huntStage]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -922,6 +1045,7 @@ const LocalDeals = () => {
                 type="button"
                 className="savvy-hunt__ghost"
                 onClick={() => {
+                  clearSavvyHuntSession();
                   setQuery('');
                   setSearchInput('');
                   setCategoryId('');

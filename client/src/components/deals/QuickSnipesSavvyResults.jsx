@@ -26,6 +26,7 @@ import ScoutDealDiscoveryResults from '../scoutCards/ScoutDealDiscoveryResults';
 import '../scoutCards/scoutCards.css';
 import { EbayMoneyBackGuaranteeChip } from '../ebay/EbayMoneyBackGuarantee';
 import { watchPayloadFromItem } from '../../lib/dealCardLibraryClient';
+import { readSavvyHuntSession, writeSavvyHuntSession } from '../../lib/savvyHuntSession';
 
 const TRENDING_SNEAKERS = [
   { label: 'Jordan 1', query: 'air jordan 1' },
@@ -616,17 +617,33 @@ export default function QuickSnipesSavvyResults({
   searchFailed = false,
 }) {
   const [banner, setBanner] = useState('');
-  const [showAllSnipes, setShowAllSnipes] = useState(false);
+  const [showAllSnipes, setShowAllSnipes] = useState(() => Boolean(readSavvyHuntSession()?.showAllSnipes));
   const [opportunityFilter, setOpportunityFilter] = useState('all');
   const opportunitiesRef = useRef(null);
 
+  const huntQueryReady = useRef(false);
   useEffect(() => {
+    if (!huntQueryReady.current) {
+      huntQueryReady.current = true;
+      return;
+    }
     setShowAllSnipes(false);
     setOpportunityFilter('all');
   }, [searchQuery, category]);
 
   useEffect(() => {
+    const current = readSavvyHuntSession();
+    if (!current || current.query !== searchQuery) return;
+    writeSavvyHuntSession({ ...current, showAllSnipes, scrollY: window.scrollY });
+  }, [showAllSnipes, searchQuery]);
+
+  const skipShowAllScroll = useRef(Boolean(readSavvyHuntSession()?.showAllSnipes));
+  useEffect(() => {
     if (!showAllSnipes) return undefined;
+    if (skipShowAllScroll.current) {
+      skipShowAllScroll.current = false;
+      return undefined;
+    }
     const frame = requestAnimationFrame(() => {
       opportunitiesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -643,9 +660,9 @@ export default function QuickSnipesSavvyResults({
         return true;
       }).map((item) => ({ item, bestMoveScore: 0 }));
     }
-    return rankQuickSnipeListings(items || [], liveTick)
+    return rankQuickSnipeListings(items || [], 0)
       .filter((row) => isBestMoveDisplayable(row.item, { requireTrust: true, log: false }));
-  }, [items, liveTick, mode]);
+  }, [items, mode]);
 
   const displayFallback = useMemo(() => {
     if (!fallbackBestMove?.item) return null;
@@ -656,20 +673,20 @@ export default function QuickSnipesSavvyResults({
 
   const dualMoves = useMemo(() => {
     if (mode !== 'best_move') return null;
-    return selectTripleBestMoves(items || [], { query: searchQuery, category, liveTick });
-  }, [mode, items, searchQuery, category, liveTick]);
+    return selectTripleBestMoves(items || [], { query: searchQuery, category, liveTick: 0 });
+  }, [mode, items, searchQuery, category]);
 
   const savvyRanked = useMemo(() => {
     if (mode !== 'best_move') return [];
     const presentable = (items || []).filter((item) =>
       isBestMoveDisplayable(item, { requireTrust: true, log: false })
     );
-    return rankSavvyOpportunities(presentable, { query: searchQuery, category, liveTick });
-  }, [mode, items, searchQuery, category, liveTick]);
+    return rankSavvyOpportunities(presentable, { query: searchQuery, category, liveTick: 0 });
+  }, [mode, items, searchQuery, category]);
 
   const filteredOpportunities = useMemo(
-    () => filterSavvyOpportunities(savvyRanked, opportunityFilter, liveTick),
-    [savvyRanked, opportunityFilter, liveTick]
+    () => filterSavvyOpportunities(savvyRanked, opportunityFilter, 0),
+    [savvyRanked, opportunityFilter]
   );
 
   const heroDeal = mode === 'best_move' ? null : ranked[0] || null;

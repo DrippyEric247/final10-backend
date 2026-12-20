@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { RARITY_COLORS } from "@savvy/core/intelligence";
 import coinImage from "../../assets/savvy-points-coin.png";
+import { useInView } from "./useCardTilt";
 
 const SWIPE_RATIO = 0.4;
 
@@ -31,6 +32,7 @@ export default function DealCardWrapper({ index, total, tier, tearing = false, o
   const drag = useRef(null);
   const suppressClick = useRef(false);
   const colors = RARITY_COLORS[tier] || RARITY_COLORS.common;
+  const [wrapRef, inView] = useInView("80px");
 
   const onPointerDown = (e) => {
     if (tearing || e.button !== 0) return;
@@ -73,7 +75,8 @@ export default function DealCardWrapper({ index, total, tier, tearing = false, o
   const position = total > 1 ? ` ${index + 1} of ${total}` : "";
   return (
     <div
-      className={`sdw ${tearing ? "is-tearing" : ""}`}
+      ref={wrapRef}
+      className={`sdw ${tearing ? "is-tearing" : ""} ${inView ? "is-in-view" : ""}`}
       style={tearing ? { "--sdw-glow": colors.glow, "--sdw-edge": colors.edge } : { "--sdw-drag": dragProgress }}
     >
       {tearing ? <span className="sdw__burst" aria-hidden /> : null}

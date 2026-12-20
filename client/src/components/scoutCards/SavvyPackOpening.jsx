@@ -226,7 +226,9 @@ export default function SavvyPackOpening({
             aria-hidden={open ? undefined : true}
             inert={open ? undefined : ""}
           >
-            {renderCard(card, open ? revealDelay : 0, open && !tearingNow && individuallyUnwrapped.has(card.key))}
+            {open || tearingNow
+              ? renderCard(card, open ? revealDelay : 0, open && !tearingNow && individuallyUnwrapped.has(card.key))
+              : <div className="sdp-unwrap__placeholder" aria-hidden />}
           </div>
           {!open || tearingNow ? (
             <DealCardWrapper

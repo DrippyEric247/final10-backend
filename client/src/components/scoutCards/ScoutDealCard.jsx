@@ -10,6 +10,7 @@ import {
 } from "../ebay/EbayMoneyBackGuarantee";
 import { dealCardFrontFacts } from "../../lib/dealCardFrontFacts";
 import { DEAL_CARD_TUTORIAL_STARTED, PLAY_DEAL_CARD_TUTORIAL } from "../../lib/dealCardFlipTutorial";
+import { dealCardImageUrl } from "../../lib/dealCardImageUrl";
 import { DealCardFlipTutorialPortal, useFlipDemo } from "./DealCardFlipTutorial";
 import "./scoutCards.css";
 
@@ -110,6 +111,13 @@ function ScoutDealCard({
   const tilt = useCardTilt();
   const [sceneRef, inView] = useInView();
   const still = Boolean(useReducedMotion() || motionOff);
+  const [auctionTick, setAuctionTick] = useState(0);
+  const listingClock = intelligence?.listing || {};
+  useEffect(() => {
+    if (!inView || !listingClock.isAuction) return undefined;
+    const id = window.setInterval(() => setAuctionTick((n) => n + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [inView, listingClock.isAuction]);
   const manuallyExplored = useRef(false);
   const liveTutorialTarget = Boolean(intelligence && intelligence.dataOrigin !== DATA_ORIGINS.SYNTHETIC_FIXTURE &&
     (liveListing || intelligence.dataOrigin === DATA_ORIGINS.LIVE_LISTING_API));
@@ -195,7 +203,14 @@ function ScoutDealCard({
   const soldRange = market.verifiedSoldRange;
   const savings = market.potentialSavings;
   const evidenceConf = intelligence.evidenceConfidence || "insufficient";
-  const seconds = liveSeconds != null ? liveSeconds : listing.secondsRemaining ?? listing.timeRemainingSec;
+  void auctionTick;
+  const listedSeconds = liveSeconds != null ? liveSeconds : listing.secondsRemaining ?? listing.timeRemainingSec;
+  const seconds = listing.endsAtMs != null
+    ? Math.max(0, Math.ceil((listing.endsAtMs - Date.now()) / 1000))
+    : listedSeconds == null
+      ? listedSeconds
+      : Math.max(0, Number(listedSeconds) - auctionTick);
+  const photoUrl = dealCardImageUrl(listing.imageUrl);
   const isAuction = Boolean(listing.isAuction);
   const ended = isAuction && seconds != null && Number(seconds) <= 0;
   const identity = intelligence.productIdentity || {};
@@ -228,7 +243,7 @@ function ScoutDealCard({
       ref={sceneRef}
       className={`scout-card-scene scout-card-scene--${tier} ${compact ? "scout-card-scene--compact" : ""} ${
         inView && !motionOff ? "is-in-view" : ""
-      } ${revealDelayMs > 0 ? "is-revealing" : ""} ${motionOff ? "scout-card-scene--still" : ""} ${demoPhase ? "is-demo-playing" : ""} ${className}`}
+      } ${inView || flipped || demoPhase ? "is-gpu-active" : "is-gpu-idle"} ${revealDelayMs > 0 ? "is-revealing" : ""} ${motionOff ? "scout-card-scene--still" : ""} ${demoPhase ? "is-demo-playing" : ""} ${className}`}
       data-deal-card-tutorial-target={liveTutorialTarget ? "" : undefined}
       onPointerDownCapture={demoPhase === "back" ? (event) => {
         if (event.currentTarget.contains(event.target)) stopDemo(false);
@@ -273,13 +288,14 @@ function ScoutDealCard({
                   ))}
                 </span>
               ) : null}
-              {listing.imageUrl && failedImage !== listing.imageUrl ? (
+              {photoUrl && failedImage !== photoUrl ? (
                 <img
-                  src={listing.imageUrl}
+                  src={photoUrl}
                   alt={listing.title || "Listing photo"}
                   loading="lazy"
+                  decoding="async"
                   draggable="false"
-                  onError={() => setFailedImage(listing.imageUrl)}
+                  onError={() => setFailedImage(photoUrl)}
                 />
               ) : (
                 <div className="scout-card-photo__empty">

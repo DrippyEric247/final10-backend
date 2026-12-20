@@ -132,6 +132,23 @@
   -webkit-transform-style: preserve-3d;
 }
 
+/* Offscreen cards drop 3D compositing layers; in-view cards keep the V2 flip stage. */
+.scout-card-scene.is-gpu-idle .scout-card-stage,
+.scout-card-scene.is-gpu-idle .scout-card,
+.scout-card-scene.is-gpu-idle .scout-card-face {
+  transform-style: flat;
+  -webkit-transform-style: flat;
+}
+
+.scout-card-scene.is-gpu-idle .scout-card-tilt {
+  transform: none;
+  transition: none;
+}
+
+.scout-card-scene.is-gpu-idle .scout-card {
+  transform: none;
+}
+
 .scout-card {
   position: relative;
   display: grid;
@@ -1152,6 +1169,8 @@
 
 .sdp-reveal__cell {
   transform-origin: 50% 100%;
+  content-visibility: auto;
+  contain-intrinsic-size: 300px 520px;
 }
 
 .sdp-reveal__actions {
@@ -1199,6 +1218,12 @@
 
 .sdp-unwrap.is-wrapped .sdp-unwrap__card {
   visibility: hidden;
+}
+
+.sdp-unwrap__placeholder {
+  width: min(100%, 300px);
+  margin: 12px auto 0;
+  aspect-ratio: 5 / 7.6;
 }
 
 .sdw {
@@ -1299,6 +1324,9 @@
   pointer-events: none;
   background: linear-gradient(105deg, transparent 42%, rgba(226, 232, 240, 0.16) 50%, transparent 58%);
   transform: translateX(-40%);
+}
+
+.sdw.is-in-view .sdw__sheen {
   animation: sdw-sheen 4.2s ease-in-out infinite;
 }
 

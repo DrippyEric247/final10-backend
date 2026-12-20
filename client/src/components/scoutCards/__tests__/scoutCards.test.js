@@ -217,6 +217,14 @@ describe("Wrapped Deal Cards", () => {
     expect(screen.queryByRole("button", { name: /Unwrap/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Real b" })).toBeTruthy();
   });
+
+  test("wrapped cards keep a placeholder instead of mounting the live card", () => {
+    const { container } = render(
+      <SavvyPackOpening cards={cards} opened unwrappedCards={new Set()} renderCard={renderCard} />
+    );
+    expect(container.querySelectorAll(".sdp-unwrap__placeholder")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Real a" })).toBeNull();
+  });
 });
 
 describe("chunkIntoPacks", () => {

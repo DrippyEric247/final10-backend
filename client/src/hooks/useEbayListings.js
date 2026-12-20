@@ -14,6 +14,8 @@ export function useEbayListings({
   aspectFilter = '',
   huntBrand = '',
   huntModel = '',
+  initialData,
+  staleTime = 0,
 }) {
   return useQuery({
     queryKey: ['ebayListings', query, categoryId, listingMode, limit, buyerProtectionMode, minPrice, maxPrice, conditionIds, aspectFilter, huntBrand, huntModel],
@@ -33,6 +35,8 @@ export function useEbayListings({
         ...(buyerProtectionMode ? { buyerProtectionMode } : {}),
       }),
     retry: 1,
+    staleTime,
+    ...(initialData ? { initialData, initialDataUpdatedAt: staleTime > 0 ? Date.now() : 0 } : {}),
   });
 }
 
