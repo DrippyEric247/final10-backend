@@ -47,6 +47,10 @@ async function upsertEbayBrowseListing(listing) {
         timeRemaining: Number(listing.secondsRemaining) || 0,
         status: 'active',
         seller: listing.sellerUsername || listing.seller || 'eBay',
+        sellerFeedbackPercent: listing.sellerFeedbackPercent ?? undefined,
+        sellerFeedbackCount: listing.sellerFeedbackCount ?? undefined,
+        shippingSummary: listing.shippingSummary || listing.shippingStatus || undefined,
+        isAuction: Boolean(listing.isAuction),
         source: {
           platform: 'ebay',
           externalId,

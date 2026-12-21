@@ -16,6 +16,7 @@ import { buildSignupAttributionPayload, getAttribution, getPersistedReferralCode
 import { resetOnboardingForNewAccount, onboardingUserId } from '../lib/onboardingPreferences';
 import { ANALYTICS_EVENTS, trackEvent } from '../lib/analytics';
 import { parseApiError } from '../lib/apiErrorParsing';
+import { clearReturnPath, readReturnPath } from '../lib/authReturnTo';
 import { isPasswordStrongEnough, scorePasswordStrength } from '../lib/passwordStrength';
 
 const fieldLabelClass = 'block text-sm text-[var(--f10-text-dim)] mb-1';
@@ -25,7 +26,7 @@ export default function Register() {
   const { register, refreshProfile } = useAuth();
   const nav = useNavigate();
   const location = useLocation();
-  const returnTo = location.state?.returnTo || null;
+  const returnTo = readReturnPath(location);
   const [qs] = useSearchParams();
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -109,7 +110,13 @@ export default function Register() {
         triggerStreakReward(loginPower.streakDays);
       }
       if (returnTo && String(returnTo).startsWith('/watch/')) {
+        clearReturnPath();
         nav(`${returnTo}${returnTo.includes('?') ? '&' : '?'}welcome=1`, { replace: true });
+        return;
+      }
+      if (returnTo && String(returnTo).startsWith('/deal-card/')) {
+        clearReturnPath();
+        nav(returnTo, { replace: true });
         return;
       }
       // Every new account starts with category selection — never reuse

@@ -56,6 +56,42 @@ function getClientBaseUrl() {
   return FINAL10_APP_URL;
 }
 
+const BETA_APP_HOSTS = new Set(['final10-beta.vercel.app', 'beta.final10.app']);
+
+function allowedEmailAppOrigin(rawUrl) {
+  const url = String(rawUrl || '').trim();
+  if (!url) return '';
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:') return '';
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'final10.app' || host === 'www.final10.app' || BETA_APP_HOSTS.has(host)) {
+      return `${parsed.protocol}//${parsed.host}`;
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+/**
+ * Origin for Deal Card links and beta email images.
+ * Production stays on the official domain. The known beta app host is allowed
+ * so a beta test email opens the beta Deal Card instead of production.
+ */
+function getEmailLinkBaseUrl() {
+  const configured =
+    allowedEmailAppOrigin(process.env.EMAIL_APP_LINK_BASE_URL) ||
+    allowedEmailAppOrigin(process.env.CLIENT_URL) ||
+    allowedEmailAppOrigin(process.env.PUBLIC_APP_URL);
+  if (configured) return configured;
+  const railwayEnv = String(
+    process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_ENVIRONMENT || ''
+  ).trim().toLowerCase();
+  if (railwayEnv === 'beta') return 'https://final10-beta.vercel.app';
+  return getClientBaseUrl();
+}
+
 /**
  * Origin for email image assets. All email assets are published on the public
  * site (`/assets/...`), so we reuse the official app URL. An explicit override
@@ -66,7 +102,19 @@ function getEmailAssetsBaseUrl() {
   if (explicit && !isNonPublicLinkUrl(explicit)) {
     return explicit.replace(/\/$/, '');
   }
+  const linkBase = getEmailLinkBaseUrl();
+  try {
+    if (BETA_APP_HOSTS.has(new URL(linkBase).hostname.toLowerCase())) return linkBase;
+  } catch {
+    /* fall through to the official asset host */
+  }
   return getClientBaseUrl();
+}
+
+function savvyCoinImageUrl() {
+  const override = String(process.env.EMAIL_SAVVY_COIN_URL || '').trim();
+  if (override) return override;
+  return `${getEmailAssetsBaseUrl()}/assets/email/savvy-s-coin.png`;
 }
 
 function emailProductFallbackImageUrl() {
@@ -207,7 +255,9 @@ module.exports = {
   formatPercent,
   formatSavvy,
   getClientBaseUrl,
+  getEmailLinkBaseUrl,
   getEmailAssetsBaseUrl,
+  savvyCoinImageUrl,
   normalizePublicHttpsUrl,
   upgradeEbayImageUrl,
   isPublicHttpsImageUrl,

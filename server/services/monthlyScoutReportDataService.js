@@ -128,6 +128,39 @@ async function countAlertsCreated(userId, start, end) {
   });
 }
 
+async function loadMatchedDeals(userId, start, end, limit = 3) {
+  const rows = await Alert.aggregate([
+    { $match: { user: new mongoose.Types.ObjectId(String(userId)) } },
+    { $unwind: '$matches' },
+    { $match: { 'matches.matchedAt': { $gte: start, $lt: end } } },
+    { $sort: { 'matches.matchedAt': -1 } },
+    { $limit: Math.max(1, Math.min(6, limit)) },
+    { $project: { auctionId: '$matches.auction' } },
+  ]);
+  const auctionIds = rows.map((row) => row.auctionId).filter(Boolean);
+  if (!auctionIds.length) return [];
+  const auctions = await Auction.find({ _id: { $in: auctionIds } })
+    .select('title images image condition currentBid buyItNowPrice source sellerFeedbackPercent sellerFeedbackCount shippingSummary isAuction endTime')
+    .lean();
+  const byId = new Map(auctions.map((auction) => [String(auction._id), auction]));
+  return auctionIds
+    .map((id) => byId.get(String(id)))
+    .filter(Boolean)
+    .map((auction) => ({
+      productTitle: auction.title,
+      productImage: auction.images?.[0]?.url || auction.image || '',
+      currentPrice: auction.buyItNowPrice ?? auction.currentBid,
+      condition: auction.condition || '',
+      marketplace: auction.source?.platform || 'ebay',
+      listingId: auction.source?.externalId || '',
+      sellerFeedbackPercent: auction.sellerFeedbackPercent,
+      sellerFeedbackCount: auction.sellerFeedbackCount,
+      shippingSummary: auction.shippingSummary || '',
+      isAuction: auction.isAuction === true,
+      auctionEndsAt: auction.endTime || null,
+    }));
+}
+
 async function countAlertMatches(userId, start, end) {
   const rows = await Alert.aggregate([
     { $match: { user: new mongoose.Types.ObjectId(String(userId)) } },
@@ -560,8 +593,10 @@ async function buildMonthlyScoutReportData(userId, opts = {}) {
   });
 
   const monthLabel = monthLabelFromKey(monthKey);
+  const matchedDeals = await loadMatchedDeals(userId, start, end, 3);
 
   return {
+    matchedDeals,
     userName:
       String(user.firstName || '').trim() ||
       String(user.username || '').trim() ||

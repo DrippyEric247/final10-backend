@@ -14,12 +14,13 @@ import { notifyWalletFromLegacyReward } from '../lib/pointsEngine';
 import { SAVVY_AUTH_REFRESH_REQUEST } from '../store/savvyStore';
 import { hasCompletedOnboarding, onboardingUserId } from '../lib/onboardingPreferences';
 import { parseApiError } from '../lib/apiErrorParsing';
+import { clearReturnPath, readReturnPath } from '../lib/authReturnTo';
 
 export default function Login() {
   const { login, refreshProfile } = useAuth();
   const nav = useNavigate();
   const location = useLocation();
-  const returnTo = location.state?.returnTo || null;
+  const returnTo = readReturnPath(location);
   const [form, setForm] = useState({ email: '', password: '' });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,6 +49,7 @@ export default function Login() {
           }
         }
         if (claim?.granted && !claim?.alreadyClaimed) {
+          if (returnTo) clearReturnPath();
           nav(
             returnTo ||
               (hasCompletedOnboarding(onboardingUserId(signedInUser))
@@ -76,6 +78,7 @@ export default function Login() {
       if (loginPower.changed) {
         triggerStreakReward(loginPower.streakDays);
       }
+      if (returnTo) clearReturnPath();
       nav(
         returnTo || (hasCompletedOnboarding(onboardingUserId(signedInUser)) ? '/' : '/onboarding/preferences'),
         { replace: true, ...(returnTo ? { state: { welcome: returnTo.includes('/watch/') ? '1' : undefined } } : {}) }

@@ -13,13 +13,16 @@ const {
   formatPercent,
   formatSavvy,
   getClientBaseUrl,
+  getEmailLinkBaseUrl,
   resolveEmailProductImageUrl,
-  emailProductFallbackImageUrl,
   savvyScoutHeroImageUrl,
+  savvyCoinImageUrl,
   final10LogoImageUrl,
   emailBrandingFooterHtml,
   emailBrandingFooterText,
 } = require('./emailTemplateUtils');
+const { buildDealCardDeepLink } = require('../../lib/dealCardDeepLink');
+const { buildEmailDealCardHtml, buildEmailDealCardText } = require('./emailDealCard');
 
 const COLORS = {
   bg: '#08050f',
@@ -64,7 +67,7 @@ function normalizeDealEmailData(input = {}) {
       ? `${sellerFeedbackPercent % 1 === 0 ? Math.round(sellerFeedbackPercent) : sellerFeedbackPercent.toFixed(1)}% Positive${
           sellerFeedbackCount != null ? ` (${sellerFeedbackCount.toLocaleString('en-US')} ratings)` : ''
         }`
-      : '—';
+      : '';
 
   const whyPicked = Array.isArray(input.whyPickedReasons)
     ? input.whyPickedReasons.filter(Boolean).slice(0, 6)
@@ -73,9 +76,9 @@ function normalizeDealEmailData(input = {}) {
         sellerFeedbackPercent,
         sellerFeedbackCount,
         rankedAbove,
-        savingsPercent,
-        shippingStatus: input.shippingStatus,
-        savingsAmount: input.savingsAmount,
+        savingsPercent: input.savingsVerified === true ? savingsPercent : null,
+        shippingStatus: input.shippingSummary || input.shippingStatus,
+        savingsAmount: input.savingsVerified === true ? input.savingsAmount : null,
       });
 
   const doublePointActive =
@@ -87,10 +90,14 @@ function normalizeDealEmailData(input = {}) {
     input.triplePointActive ? '3X REWARDS ACTIVE!' : doublePointActive ? '2X REWARDS ACTIVE!' : ''
   );
 
-  const clientUrl = getClientBaseUrl();
-  const viewDealUrl = pick(input.viewDealUrl, `${clientUrl}/auctions`);
-  const preferencesUrl = pick(input.preferencesUrl, `${clientUrl}/profile`);
-  const unsubscribeUrl = pick(input.unsubscribeUrl, `${clientUrl}/profile?tab=notifications`);
+  const clientUrl = getEmailLinkBaseUrl();
+  const deepLink = buildDealCardDeepLink(clientUrl, {
+    marketplace: input.marketplace || 'ebay',
+    listingId: input.listingId || input.externalId,
+  });
+  const viewDealUrl = deepLink || '';
+  const preferencesUrl = pick(input.preferencesUrl, `${getClientBaseUrl()}/profile`);
+  const unsubscribeUrl = pick(input.unsubscribeUrl, `${getClientBaseUrl()}/profile?tab=notifications`);
 
   return {
     userName: pick(input.userName, 'Savvy Hunter'),
@@ -104,7 +111,19 @@ function normalizeDealEmailData(input = {}) {
     trustScore: trustScore != null ? `${Math.round(trustScore)}/100` : '—',
     rankedAbovePercent:
       rankedAbove != null ? `${Math.round(rankedAbove)}%` : '—',
-    shippingStatus: pick(input.shippingStatus, 'Shipping details on listing'),
+    shippingStatus: pick(input.shippingSummary || input.shippingStatus, ''),
+    shippingSummary: pick(input.shippingSummary || input.shippingStatus, ''),
+    condition: pick(input.condition, ''),
+    marketplace: pick(input.marketplace, 'ebay'),
+    listingId: pick(input.listingId || input.externalId, ''),
+    isAuction: Boolean(input.isAuction),
+    auctionEndsAt: input.auctionEndsAt || input.itemEndDate || input.endTime || null,
+    rarityTier: input.rarityEvidence === true ? pick(input.rarityTier, '') : '',
+    rarityEvidence: input.rarityEvidence === true,
+    listingStatus: pick(input.listingStatus, ''),
+    sellerFeedbackPercent,
+    sellerFeedbackCount,
+    coinImageUrl: savvyCoinImageUrl(),
     viewDealUrl,
     baseReward: formatSavvy(baseReward),
     premiumBonus: formatSavvy(premiumBonus),
@@ -126,7 +145,7 @@ function normalizeDealEmailData(input = {}) {
     logoImageUrl: final10LogoImageUrl(),
     preheader: pick(
       input.preheader,
-      `Savvy Scout found ${pick(input.productTitle, 'a deal')} — save ${formatMoney(input.savingsAmount, 'big')}!`
+      `Savvy Scout found ${pick(input.productTitle, 'a deal')}.`
     ),
   };
 }
@@ -170,8 +189,10 @@ function buildDefaultWhyPicked({
   } else if (savingsAmount != null && Number(savingsAmount) > 0) {
     rows.push(`Estimated savings of ${formatMoney(savingsAmount)}`);
   }
-  rows.push(pick(shippingStatus, 'Fast shipping may be available — check the listing'));
-  rows.push('Low competition window — Savvy Scout recommends acting soon');
+  const shipping = String(shippingStatus || '').trim();
+  if (shipping && !/^see listing/i.test(shipping) && !/^shipping details/i.test(shipping)) {
+    rows.push(shipping);
+  }
   return rows.slice(0, 5);
 }
 
@@ -217,16 +238,7 @@ function earnStepCell(step) {
 
 function buildSavvyScoutDealFoundHtml(raw = {}) {
   const d = normalizeDealEmailData(raw);
-  const showOriginal = d.originalPrice && d.originalPrice !== '—' && d.originalPrice !== d.currentPrice;
-  const savingsLine =
-    d.savingsAmount !== '—' && d.savingsPercent !== '—'
-      ? `You Save ${d.savingsAmount} (${d.savingsPercent} OFF)`
-      : d.savingsAmount !== '—'
-        ? `You Save ${d.savingsAmount}`
-        : 'Strong savings potential';
-
-  const productImgUrl = d.productImage || emailProductFallbackImageUrl();
-  const productImgBlock = `<img src="${escapeHtml(productImgUrl)}" alt="${escapeHtml(d.productTitle)}" width="240" style="display:block;width:100%;max-width:240px;height:auto;border:0;border-radius:12px;margin:0 auto;background:${COLORS.cardAlt};" />`;
+  const dealCardHtml = buildEmailDealCardHtml(d);
 
   const doublePointBanner = d.doublePointActive
     ? `
@@ -305,59 +317,13 @@ function buildSavvyScoutDealFoundHtml(raw = {}) {
             </td>
           </tr>
 
-          <!-- Deal Found card -->
+          <!-- Unwrapped Deal Card V2 -->
           <tr>
             <td style="padding:20px 20px 8px;" class="pad-sm">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${COLORS.cardAlt};border:1px solid ${COLORS.border};border-radius:16px;">
-                <tr>
-                  <td style="padding:14px 16px 8px;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:bold;color:${COLORS.gold};letter-spacing:1px;text-transform:uppercase;">
-                    🎯 Deal Found
-                  </td>
-                </tr>
-                <tr>
-                  <td align="center" style="padding:8px 16px 12px;">${productImgBlock}</td>
-                </tr>
-                <tr>
-                  <td style="padding:0 16px 8px;font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:bold;color:${COLORS.text};line-height:1.35;">
-                    ${escapeHtml(d.productTitle)}
-                  </td>
-                </tr>
-                <tr>
-                  <td style="padding:0 16px 12px;">
-                    <span style="font-family:Arial,Helvetica,sans-serif;font-size:28px;font-weight:bold;color:${COLORS.purple};">${escapeHtml(d.currentPrice)}</span>
-                    ${showOriginal ? `<span style="margin-left:8px;font-family:Arial,Helvetica,sans-serif;font-size:16px;color:${COLORS.dim};text-decoration:line-through;">${escapeHtml(d.originalPrice)}</span>` : ''}
-                  </td>
-                </tr>
-                <tr>
-                  <td style="padding:0 16px 14px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;color:${COLORS.green};">
-                    ${escapeHtml(savingsLine)}
-                  </td>
-                </tr>
-                <tr>
-                  <td style="padding:0 16px 16px;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td width="33%" align="center" style="padding:8px 4px;background:${COLORS.card};border-radius:10px;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:${COLORS.muted};">
-                          <div style="font-size:13px;font-weight:bold;color:${COLORS.text};line-height:1.3;">${escapeHtml(d.sellerFeedbackLine)}</div>
-                          Seller Feedback
-                        </td>
-                        <td width="33%" align="center" style="padding:8px 4px;background:${COLORS.card};border-radius:10px;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:${COLORS.muted};">
-                          <div style="font-size:16px;font-weight:bold;color:${COLORS.text};">${escapeHtml(d.rankedAbovePercent)}</div>
-                          Ranked Above
-                        </td>
-                        <td width="33%" align="center" style="padding:8px 4px;background:${COLORS.card};border-radius:10px;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:${COLORS.muted};">
-                          <div style="font-size:13px;font-weight:bold;color:${COLORS.text};line-height:1.3;">${escapeHtml(d.shippingStatus)}</div>
-                          Shipping
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-              </table>
+              ${dealCardHtml}
             </td>
           </tr>
-
-          <!-- Why I picked this deal -->
+          ${d.whyPicked.length ? `
           <tr>
             <td style="padding:8px 20px;" class="pad-sm">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#0f172a;border:1px solid ${COLORS.border};border-radius:14px;">
@@ -375,16 +341,7 @@ function buildSavvyScoutDealFoundHtml(raw = {}) {
                 </tr>
               </table>
             </td>
-          </tr>
-
-          <!-- View Deal CTA -->
-          <tr>
-            <td align="center" style="padding:8px 20px 20px;" class="pad-sm">
-              <a href="${escapeHtml(d.viewDealUrl)}" target="_blank" style="display:inline-block;width:100%;max-width:520px;padding:16px 24px;background:linear-gradient(180deg,${COLORS.gold} 0%,${COLORS.goldDark} 100%);border-radius:999px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;color:#1a1028;text-decoration:none;text-align:center;box-sizing:border-box;">
-                VIEW DEAL &nbsp;›
-              </a>
-            </td>
-          </tr>
+          </tr>` : ''}
 
           <!-- Savvy Rewards -->
           <tr>
@@ -543,18 +500,10 @@ function buildSavvyScoutDealFoundText(raw = {}) {
     `Savvy Scout Found Something For You!`,
     `Yo ${d.userName}, I hunted high and low so you can win big.`,
     '',
-    '— DEAL FOUND —',
-    d.productTitle,
-    `Price: ${d.currentPrice}${d.originalPrice !== '—' ? ` (was ${d.originalPrice})` : ''}`,
-    `Savings: ${d.savingsAmount} (${d.savingsPercent} OFF)`,
-    `Seller feedback: ${d.sellerFeedbackLine}`,
-    `Ranked Above: ${d.rankedAbovePercent} of similar listings`,
-    `Shipping: ${d.shippingStatus}`,
+    '— DEAL CARD —',
+    buildEmailDealCardText(d),
     '',
-    'Why I picked this deal:',
-    ...d.whyPicked.map((r) => `  ✓ ${r}`),
-    '',
-    `View deal: ${d.viewDealUrl}`,
+    ...(d.whyPicked.length ? ['Why I picked this deal:', ...d.whyPicked.map((r) => `  ✓ ${r}`), ''] : []),
     '',
     '— YOUR SAVVY REWARDS —',
     `Base Reward: +${d.baseReward} Savvy`,

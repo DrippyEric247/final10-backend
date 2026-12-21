@@ -114,6 +114,10 @@ const auctionSchema = new mongoose.Schema({
     externalId: String,
     url: String
   },
+  sellerFeedbackPercent: Number,
+  sellerFeedbackCount: Number,
+  shippingSummary: String,
+  isAuction: { type: Boolean, default: false },
   aiScore: {
     dealPotential: {
       type: Number,

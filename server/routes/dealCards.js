@@ -3,6 +3,7 @@ const User = require('../models/User');
 const SavvyTransaction = require('../models/SavvyTransaction');
 const auth = require('../middleware/auth');
 const { addCollectedCard, recordResale, verifyCollectedCard } = require('../lib/dealCardLibrary');
+const { loadLiveDealCard } = require('../services/liveDealCardService');
 
 const router = express.Router();
 router.use(auth);
@@ -26,6 +27,20 @@ function present(entry) {
     verificationLabel: row.verificationStatus === 'verified' ? 'Verified purchase' : 'Pending verification',
   };
 }
+
+router.get('/live/:marketplace/:listingId', guard(async (req, res) => {
+  try {
+    const listing = await loadLiveDealCard(req.params.marketplace, req.params.listingId);
+    return res.json({ listing });
+  } catch (error) {
+    const status = error.status === 400 ? 400 : error.status === 404 ? 404 : error.status === 429 ? 429 : 503;
+    return res.status(status).json({
+      code: error.code || 'deal_card_recheck_failed',
+      message: error.message || 'This listing could not be rechecked.',
+      listing: null,
+    });
+  }
+}));
 
 router.get('/collection', guard(async (req, res) => {
   const user = await User.findById(req.user.id).lean();

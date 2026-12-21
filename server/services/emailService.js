@@ -732,7 +732,7 @@ async function sendSavvyScoutDealFoundEmail({
 async function sendAlertMatchEmail({ to, alertName, listingTitle, listingUrl, dealData = {} }) {
   const merged = {
     productTitle: listingTitle,
-    viewDealUrl: listingUrl,
+    marketplaceUrl: listingUrl,
     preheader: `Savvy Scout matched your alert "${alertName}"`,
     ...dealData,
   };

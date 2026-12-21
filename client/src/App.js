@@ -141,6 +141,8 @@ import NotFound from './pages/NotFound';
 import TripEssentialsPage from './pages/TripEssentialsPage';
 import UniverseDemoPage from './universeDemo/UniverseDemoPage';
 import ScoutCardsPrototypePage from './pages/ScoutCardsPrototypePage';
+import DealCardDeepLinkPage from './pages/DealCardDeepLinkPage';
+import { rememberReturnPath } from './lib/authReturnTo';
 import UniverseDemoReportPage from './universeDemo/UniverseDemoReportPage';
 import './styles/SavvyScoutMissions.css';
 import './styles/final10Branding.css';
@@ -149,6 +151,7 @@ import './styles/scoutFlightGameplayFocus.css';
 /* Protect any route by requiring a token/user */
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
   if (loading) {
     return (
       <div className="card flex items-center gap-3">
@@ -157,7 +160,10 @@ function ProtectedRoute({ children }) {
       </div>
     );
   }
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) {
+    const returnTo = rememberReturnPath(`${location.pathname}${location.search}`);
+    return <Navigate to="/login" replace state={returnTo ? { returnTo } : undefined} />;
+  }
   return children;
 }
 
@@ -189,6 +195,7 @@ const ONBOARDING_EXEMPT_PREFIXES = [
   "/trip-essentials",
   "/savvy-universe",
   "/scout-cards-prototype",
+  "/deal-card/",
 ];
 
 function OnboardingRedirect() {
@@ -224,7 +231,7 @@ export default function App() {
   const isOnboardingRoute = /^\/onboarding\b/.test(location.pathname);
   const isSavvyWatchRoute = /^\/watch\b/.test(location.pathname);
   const isUniverseDemoRoute = /^\/(savvy-universe|scout-cards-prototype)\b/.test(location.pathname);
-  const isScoutPackRoute = /^\/(scout-cards-prototype|auctions|local-deals|alerts|deal-card-watchlist|deal-card-collection)\/?$/.test(location.pathname);
+  const isScoutPackRoute = /^\/(scout-cards-prototype|auctions|local-deals|alerts|deal-card-watchlist|deal-card-collection)\/?$/.test(location.pathname) || /^\/deal-card\//.test(location.pathname);
   const isSavvyWatchOverlayRoute = /^\/watch\/[^/]+\/overlay\/?$/.test(location.pathname);
   const isMinimalChromeRoute = isSavvyWatchRoute || isOnboardingRoute;
   const onboardingComplete = user ? hasCompletedOnboarding(onboardingUserId(user)) : true;
@@ -496,6 +503,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <AlertsCommandCenter />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/deal-card/:marketplace/:listingId"
+            element={
+              <ProtectedRoute>
+                <DealCardDeepLinkPage />
               </ProtectedRoute>
             }
           />

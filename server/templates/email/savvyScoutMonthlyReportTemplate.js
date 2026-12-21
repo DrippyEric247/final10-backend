@@ -17,7 +17,11 @@ const {
   emailBrandingFooterHtml,
   emailBrandingFooterText,
   monthlyReportHeroImageUrl,
+  getEmailLinkBaseUrl,
+  savvyCoinImageUrl,
 } = require('./emailTemplateUtils');
+const { buildDealCardDeepLink } = require('../../lib/dealCardDeepLink');
+const { buildEmailDealCardHtml, buildEmailDealCardText } = require('./emailDealCard');
 const { FINAL10_TAGLINE, FINAL10_EMAIL_SOCIALS } = require('../../config/final10Branding');
 const { generateMonthlyScoutGoals, getMonthKey, monthLabelFromKey } = require('../../services/monthlyScoutGoalsService');
 
@@ -147,7 +151,7 @@ function normalizeComingSoon(input) {
 }
 
 function normalizeMonthlyReportData(input = {}) {
-  const clientUrl = getClientBaseUrl();
+  const clientUrl = getEmailLinkBaseUrl();
   const stats = { ...input.stats, ...input };
   const monthLabel = pick(input.monthLabel, monthLabelFromKey(getMonthKey()));
   const reportYear = pickNumber(input.reportYear) || new Date().getFullYear();
@@ -287,6 +291,16 @@ function normalizeMonthlyReportData(input = {}) {
     socialLinks: FINAL10_EMAIL_SOCIALS,
     final10Tagline: FINAL10_TAGLINE,
     clientUrl,
+    matchedDeals: Array.isArray(input.matchedDeals)
+      ? input.matchedDeals.slice(0, 3).map((deal) => ({
+          ...deal,
+          viewDealUrl: buildDealCardDeepLink(getEmailLinkBaseUrl(), {
+            marketplace: deal.marketplace || 'ebay',
+            listingId: deal.listingId,
+          }),
+          coinImageUrl: savvyCoinImageUrl(),
+        }))
+      : [],
   };
 }
 
@@ -806,6 +820,14 @@ function buildSavvyScoutMonthlyReportHtml(raw = {}) {
             </td>
           </tr>
 
+          ${d.matchedDeals.length ? `
+          <tr>
+            <td style="padding:8px 20px 16px;" class="pad-sm">
+              <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:bold;color:${COLORS.gold};text-transform:uppercase;letter-spacing:0.6px;margin-bottom:12px;">Matched deals</div>
+              ${d.matchedDeals.map((deal) => `<div style="margin:0 0 16px;">${buildEmailDealCardHtml(deal)}</div>`).join('')}
+            </td>
+          </tr>` : ''}
+
           ${endOfReportSectionHtml(d)}
 
           <!-- Footer -->
@@ -908,6 +930,9 @@ function buildSavvyScoutMonthlyReportText(raw = {}) {
     '',
     emailBrandingFooterText(),
     '',
+    ...(d.matchedDeals.length
+      ? ['MATCHED DEALS', ...d.matchedDeals.flatMap((deal) => [buildEmailDealCardText(deal), ''])]
+      : []),
     `Manage preferences: ${d.preferencesUrl}`,
     `Unsubscribe: ${d.unsubscribeUrl}`,
   ];

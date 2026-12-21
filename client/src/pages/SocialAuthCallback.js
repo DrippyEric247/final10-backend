@@ -8,6 +8,7 @@ import LoadingState from '../components/ui/states/LoadingState';
 import { claimDailyLogin } from '../lib/api';
 import { hasCompletedOnboarding, onboardingUserId } from '../lib/onboardingPreferences';
 import { SAVVY_AUTH_REFRESH_REQUEST } from '../store/savvyStore';
+import { clearReturnPath, readReturnPath } from '../lib/authReturnTo';
 
 /**
  * Landing route the backend redirects to after Google/Apple sign-in:
@@ -54,6 +55,12 @@ export default function SocialAuthCallback() {
           /* already claimed or offline — balance stays server-authoritative */
         }
 
+        const returnTo = readReturnPath({ state: null, search: '' });
+        if (returnTo) {
+          clearReturnPath();
+          nav(returnTo, { replace: true });
+          return;
+        }
         const done = hasCompletedOnboarding(onboardingUserId(signedInUser));
         nav(done ? '/' : '/onboarding/preferences', { replace: true });
       } catch {
