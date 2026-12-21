@@ -62,7 +62,8 @@ function initializeAlertSchedule(createdAt = new Date(), profile) {
 }
 
 function isAlertEligibleForScan(alert, at = new Date()) {
-  if (!alert?.isActive) return false;
+  // Lean scanner projections may omit isActive after the query already required isActive: true.
+  if (!alert || alert.isActive === false) return false;
   const now = nowDate(at);
   // Legacy alerts (pre-Wave 5) without schedule fields remain eligible.
   if (!alert.eligibleAt && !alert.nextScanAt) return true;
