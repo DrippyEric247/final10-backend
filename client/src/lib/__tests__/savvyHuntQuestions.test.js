@@ -1,4 +1,4 @@
-import { composeSavvyHunt, huntQuestionsFor, inferHuntCategory } from '../savvyHuntQuestions';
+import { composeSavvyHunt, ebaySearchParamsFromHunt, huntQuestionsFor, inferHuntCategory, resolveHuntLaunch } from '../savvyHuntQuestions';
 
 describe('Savvy Hunt questions', () => {
   test('infers a category and keeps the typed product as the query', () => {
@@ -25,5 +25,22 @@ describe('Savvy Hunt questions', () => {
 
   test('a skipped custom product still searches the typed words', () => {
     expect(composeSavvyHunt('handmade ceramic lamp', null, {}).q).toBe('handmade ceramic lamp');
+  });
+
+  test('leftover brand and model filters do not enter an uncategorized follow-up query', () => {
+    const built = composeSavvyHunt('Meta Quest 2', null, { brand: 'NVIDIA', model: 'RTX 4070', minPrice: '200' });
+    expect(built.q).toBe('Meta Quest 2');
+    expect(built.normalizedModel).toBe('');
+    const params = ebaySearchParamsFromHunt(built.q, built);
+    expect(params.q).toBe('Meta Quest 2');
+    expect(params.huntModel).toBeUndefined();
+    expect(params.minPrice).toBe('200');
+  });
+
+  test('a newly inferred category wins over a leftover category id', () => {
+    const built = resolveHuntLaunch('Rolex Submariner', 'sneakers', {});
+    expect(built.q).toContain('Rolex Submariner');
+    expect(built.q).not.toContain('sneakers');
+    expect(built.categoryId).toBe('31387');
   });
 });

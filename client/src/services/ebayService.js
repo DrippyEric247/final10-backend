@@ -17,10 +17,10 @@ async function getItemDetails(id) {
 }
 
 // SEARCH ITEMS (for pages that need more flexible search)
-async function searchItems(params) {
+async function searchItems(params, axiosConfig = {}) {
   const merged = { ...params };
   if (merged.keywords && !merged.q) merged.q = merged.keywords;
-  return fetchEbaySearch(merged);
+  return fetchEbaySearch(merged, axiosConfig);
 }
 
 async function getFinal10(params = {}) {

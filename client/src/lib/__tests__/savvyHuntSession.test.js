@@ -1,5 +1,7 @@
 import {
+  beginNewSavvyHuntSession,
   clearSavvyHuntSession,
+  ensureSavvyHuntSessionId,
   HUNT_SESSION_FRESH_MS,
   isSavvyHuntSessionFresh,
   listingsQueryDataFromSession,
@@ -56,5 +58,24 @@ describe("savvy hunt session", () => {
     writeSavvyHuntSession({ huntStage: "results", query: "watch", items: [listing("w")] });
     clearSavvyHuntSession();
     expect(readSavvyHuntSession()).toBeNull();
+  });
+
+  test("a new hunt session id is unique and blocks the previous snapshot", () => {
+    const firstId = ensureSavvyHuntSessionId();
+    writeSavvyHuntSession({
+      sessionId: firstId,
+      huntStage: "results",
+      query: "watch",
+      items: [listing("w")],
+    });
+    const next = beginNewSavvyHuntSession();
+    expect(next.sessionId).not.toBe(firstId);
+    expect(readSavvyHuntSession()).toBeNull();
+    expect(writeSavvyHuntSession({
+      sessionId: firstId,
+      huntStage: "results",
+      query: "watch",
+      items: [listing("w")],
+    })).toBeNull();
   });
 });

@@ -42,7 +42,7 @@ import { trackQuickSnipeAction, trackQuickSnipeSearch, trackUpgradeClicked } fro
 import LoadingState from '../components/ui/states/LoadingState';
 import ErrorState from '../components/ui/states/ErrorState';
 import EmptyState from '../components/ui/states/EmptyState';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import QuickSnipesSavvyResults from '../components/deals/QuickSnipesSavvyResults';
 import EbayAuthenticityGuaranteeBadge from '../components/ebay/EbayAuthenticityGuaranteeBadge';
 import {
@@ -90,13 +90,15 @@ import {
   SavvyHuntSearching,
   SavvyHuntDelivery,
 } from '../components/deals/SavvyHuntExperience';
-import { composeSavvyHunt, inferHuntCategory } from '../lib/savvyHuntQuestions';
-import { huntCategoryById } from '../lib/huntCatalog';
+import { inferHuntCategory, resolveHuntLaunch } from '../lib/savvyHuntQuestions';
 import {
-  clearSavvyHuntSession,
+  beginNewSavvyHuntSession,
+  ensureSavvyHuntSessionId,
   HUNT_SESSION_FRESH_MS,
   listingsQueryDataFromSession,
+  readSavvyHuntEpoch,
   readSavvyHuntSession,
+  readSavvyHuntSessionId,
   writeSavvyHuntSession,
 } from '../lib/savvyHuntSession';
 
@@ -132,6 +134,7 @@ function fmtTime(seconds) {
 const LocalDeals = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const restoredHuntRef = useRef(null);
   if (restoredHuntRef.current === null) {
     const urlQuery = new URLSearchParams(location.search || '').get('q');
@@ -140,6 +143,10 @@ const LocalDeals = () => {
   const restoredHunt = restoredHuntRef.current || null;
   const restoreScrollRef = useRef(restoredHunt ? restoredHunt.scrollY : null);
   const skipExtraResetRef = useRef(Boolean(restoredHunt));
+  const huntEpochRef = useRef(restoredHunt?.epoch ?? readSavvyHuntEpoch());
+  const huntSessionIdRef = useRef(restoredHunt?.sessionId || readSavvyHuntSessionId());
+  const loadMoreAbortRef = useRef(null);
+  const [huntSessionKey, setHuntSessionKey] = useState(() => huntSessionIdRef.current || 'hunt');
   const [searchInput, setSearchInput] = useState(() => restoredHunt?.searchInput || '');
   const [query, setQuery] = useState(() => restoredHunt?.query || '');
   const [categoryId, setCategoryId] = useState(() => restoredHunt?.categoryId || '');
@@ -566,6 +573,11 @@ const LocalDeals = () => {
     setLoadingMore(true);
     setLoadMoreError('');
     const offset = pageOffset + LISTING_PAGE_SIZE;
+    const sessionId = huntSessionIdRef.current;
+    const epoch = huntEpochRef.current;
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
     try {
       const data = await ebayService.searchItems({
         q: query || undefined,
@@ -579,7 +591,9 @@ const LocalDeals = () => {
         ...(huntConstraints?.aspectFilter ? { aspectFilter: huntConstraints.aspectFilter } : {}),
         ...(huntConstraints?.normalizedBrand ? { huntBrand: huntConstraints.normalizedBrand } : {}),
         ...(huntConstraints?.normalizedModel ? { huntModel: huntConstraints.normalizedModel } : {}),
-      });
+      }, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (huntSessionIdRef.current !== sessionId || huntEpochRef.current !== epoch) return;
       const incoming = data?.normalizedItems || data?.items || [];
       setExtraItems((prev) => {
         const first = listings.data?.normalizedItems || [];
@@ -590,10 +604,14 @@ const LocalDeals = () => {
       setPageOffset(offset);
       setHasNextPage(Boolean(data?.pagination?.hasNextPage) && incoming.length > 0);
     } catch (error) {
+      if (controller.signal.aborted || error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError') return;
+      if (huntSessionIdRef.current !== sessionId || huntEpochRef.current !== epoch) return;
       setLoadMoreError(ebayFriendlyMessage(error));
     } finally {
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
+      if (huntSessionIdRef.current === sessionId && huntEpochRef.current === epoch) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
     }
   }, [hasNextPage, query, categoryId, pageOffset, listingMode, listings.data, huntConstraints]);
 
@@ -650,10 +668,16 @@ const LocalDeals = () => {
 
   useEffect(() => {
     if (huntStage !== 'results' || !query) return undefined;
+    const epoch = huntEpochRef.current;
+    const sessionId = huntSessionIdRef.current || ensureSavvyHuntSessionId();
+    huntSessionIdRef.current = sessionId;
     const persist = () => {
+      if (huntEpochRef.current !== epoch || huntSessionIdRef.current !== sessionId) return;
       const firstPage = listings.data?.normalizedItems || [];
       if (!firstPage.length && !extraItems.length) return;
       writeSavvyHuntSession({
+        epoch,
+        sessionId,
         huntStage,
         searchInput,
         query,
@@ -933,19 +957,62 @@ const LocalDeals = () => {
     setHuntStage('results');
   }, []);
 
+  const resetHuntForNewSearch = () => {
+    const next = beginNewSavvyHuntSession();
+    huntEpochRef.current = next.epoch;
+    huntSessionIdRef.current = next.sessionId;
+    restoredHuntRef.current = false;
+    restoreScrollRef.current = null;
+    skipExtraResetRef.current = false;
+    loadMoreAbortRef.current?.abort();
+    loadMoreAbortRef.current = null;
+    loadingMoreRef.current = false;
+    queryClient.cancelQueries({ queryKey: ['ebayListings'] });
+    queryClient.removeQueries({ queryKey: ['ebayListings'] });
+    queryClient.cancelQueries({ queryKey: ['quickSnipesBestMoveFallback'] });
+    queryClient.removeQueries({ queryKey: ['quickSnipesBestMoveFallback'] });
+    setHuntSessionKey(next.sessionId);
+    setSearchInput('');
+    setQuery('');
+    setCategoryId('');
+    setOpenHuntId('');
+    setHuntSelections(emptySelections());
+    setHuntConstraints(null);
+    setHuntIntent('browsing');
+    setBuyerProtectionMode(initialBuyerProtectionMode({ query: '', category: '' }));
+    setShowAdvancedHunt(false);
+    setShowPass(false);
+    setSeen({});
+    setBoostedActive(false);
+    setExtraItems([]);
+    setPageOffset(0);
+    setHasNextPage(false);
+    setLoadingMore(false);
+    setLoadMoreError('');
+    setHuntLaneLoadingMessage(null);
+    setHuntStage('search');
+    searchInputUserEditedRef.current = false;
+    if (location.search) {
+      __localDealsLastInitUrlKey = '/local-deals';
+      navigate('/local-deals', { replace: true });
+    }
+  };
+
   const beginCustomize = (raw) => {
     const q = String(raw || '').trim();
     if (!q) return;
     setSearchInput(q);
+    setHuntSelections(emptySelections());
+    setHuntConstraints(null);
+    setHuntIntent('browsing');
     const inferred = inferHuntCategory(q);
-    if (inferred) setOpenHuntId(inferred.id);
+    setOpenHuntId(inferred ? inferred.id : '');
     setShowAdvancedHunt(false);
     setHuntStage('customize');
   };
 
   const launchGuidedHunt = () => {
-    const chosen = (openHuntId && huntCategoryById(openHuntId)) || inferHuntCategory(searchInput);
-    const built = composeSavvyHunt(searchInput, chosen, huntSelections);
+    const built = resolveHuntLaunch(searchInput, openHuntId, huntSelections);
     if (!built.q) return;
     setHuntConstraints(built);
     executeSearch(built.q, {
@@ -990,6 +1057,8 @@ const LocalDeals = () => {
             onSubmit={() => beginCustomize(searchInput)}
             onCategory={(category) => {
               setOpenHuntId(category.id);
+              setHuntSelections(emptySelections());
+              setHuntConstraints(null);
               setSearchInput((prev) => prev.trim() || category.browseQuery);
               setShowAdvancedHunt(false);
               setHuntStage('customize');
@@ -1010,6 +1079,8 @@ const LocalDeals = () => {
             onToggleAdvanced={() => setShowAdvancedHunt((open) => !open)}
             onSkip={() => {
               setHuntConstraints(null);
+              setHuntSelections(emptySelections());
+              setOpenHuntId('');
               executeSearch(searchInput, { preserveCategory: false, source: 'savvy_hunt_skip' });
             }}
             onHunt={launchGuidedHunt}
@@ -1044,15 +1115,7 @@ const LocalDeals = () => {
               <button
                 type="button"
                 className="savvy-hunt__ghost"
-                onClick={() => {
-                  clearSavvyHuntSession();
-                  setQuery('');
-                  setSearchInput('');
-                  setCategoryId('');
-                  setHuntConstraints(null);
-                  setOpenHuntId('');
-                  setHuntStage('search');
-                }}
+                onClick={resetHuntForNewSearch}
               >
                 Start another hunt
               </button>
@@ -1171,6 +1234,7 @@ const LocalDeals = () => {
           ) : null}
           {huntStage === 'results' && hasSearchContext ? (
             <QuickSnipesSavvyResults
+              key={huntSessionKey}
               loading={Boolean(listings.isLoading || (needsExternalFallback && externalFallbackQuery.isLoading))}
               items={visibleItems}
               liveTick={liveTick}

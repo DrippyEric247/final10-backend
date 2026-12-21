@@ -64,32 +64,76 @@ export function categoryShortcutLabel(category) {
   return String(category?.title || '').replace(/^Live Preview\s+/i, '').trim();
 }
 
+/** Keep only filters that belong to the hunt being launched. */
+export function selectionsForHunt(category, selections = {}) {
+  const next = {
+    minPrice: String(selections.minPrice || '').trim(),
+    maxPrice: String(selections.maxPrice || '').trim(),
+    conditionIds: String(selections.conditionIds || '').trim(),
+  };
+  if (!category) return next;
+  for (const field of category.fields || []) {
+    if (selections[field.id] != null && selections[field.id] !== '') next[field.id] = selections[field.id];
+  }
+  return next;
+}
+
 export function composeSavvyHunt(typed, category, selections = {}) {
   const base = String(typed || '').replace(/\s+/g, ' ').trim();
+  const scoped = selectionsForHunt(category, selections);
   if (category) {
     const built = buildHuntSearch(
       { ...category, browseQuery: base || category.browseQuery },
-      selections
+      scoped
     );
     return {
       ...built,
       categoryId: SAFE_CATEGORY_IDS.has(String(built.categoryId || '')) ? String(built.categoryId) : '',
     };
   }
-  const extra = [selections.brand, selections.model, selections.size, selections.conditionPref]
-    .map((value) => String(value || '').replace(/\s+/g, ' ').trim())
-    .filter(Boolean);
   return {
-    q: [base, ...extra].join(' ').replace(/\s+/g, ' ').trim(),
+    q: base,
     categoryId: '',
-    minPrice: String(selections.minPrice || '').trim(),
-    maxPrice: String(selections.maxPrice || '').trim(),
-    conditionIds: String(selections.conditionIds || '').trim(),
+    minPrice: scoped.minPrice,
+    maxPrice: scoped.maxPrice,
+    conditionIds: scoped.conditionIds,
     aspectFilter: '',
     browseAll: false,
-    normalizedBrand: String(selections.brand || '').trim(),
-    normalizedModel: String(selections.model || '').trim(),
+    normalizedBrand: '',
+    normalizedModel: '',
   };
+}
+
+/**
+ * Launch a hunt from the typed words and the filters chosen for this hunt.
+ * A category inferred from the new query wins over a leftover category id.
+ */
+export function resolveHuntLaunch(typed, openHuntId, selections = {}) {
+  const inferred = inferHuntCategory(typed);
+  const explicit = openHuntId ? huntCategoryById(openHuntId) : null;
+  const chosen = inferred && explicit && inferred.id !== explicit.id
+    ? inferred
+    : (inferred || explicit || null);
+  return composeSavvyHunt(typed, chosen, selections);
+}
+
+/** Parameters actually sent to `/ebay/search` for a composed hunt. */
+export function ebaySearchParamsFromHunt(query, constraints = {}, extras = {}) {
+  const params = {
+    q: String(query || '').trim() || undefined,
+    listingMode: extras.listingMode || 'buy_now',
+    limit: extras.limit || 30,
+  };
+  if (constraints.categoryId) params.categoryId = constraints.categoryId;
+  if (constraints.minPrice) params.minPrice = constraints.minPrice;
+  if (constraints.maxPrice) params.maxPrice = constraints.maxPrice;
+  if (constraints.conditionIds) params.conditionIds = constraints.conditionIds;
+  if (constraints.aspectFilter) params.aspectFilter = constraints.aspectFilter;
+  if (constraints.normalizedBrand) params.huntBrand = constraints.normalizedBrand;
+  if (constraints.normalizedModel) params.huntModel = constraints.normalizedModel;
+  if (extras.buyerProtectionMode) params.buyerProtectionMode = extras.buyerProtectionMode;
+  if (extras.offset) params.offset = extras.offset;
+  return params;
 }
 
 export { HUNT_CATEGORIES };

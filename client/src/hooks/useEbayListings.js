@@ -20,20 +20,23 @@ export function useEbayListings({
   return useQuery({
     queryKey: ['ebayListings', query, categoryId, listingMode, limit, buyerProtectionMode, minPrice, maxPrice, conditionIds, aspectFilter, huntBrand, huntModel],
     enabled,
-    queryFn: () =>
-      ebayService.searchItems({
-        q: query || undefined,
-        categoryId: categoryId || undefined,
-        listingMode,
-        limit,
-        ...(minPrice ? { minPrice } : {}),
-        ...(maxPrice ? { maxPrice } : {}),
-        ...(conditionIds ? { conditionIds } : {}),
-        ...(aspectFilter ? { aspectFilter } : {}),
-        ...(huntBrand ? { huntBrand } : {}),
-        ...(huntModel ? { huntModel } : {}),
-        ...(buyerProtectionMode ? { buyerProtectionMode } : {}),
-      }),
+    queryFn: ({ signal }) =>
+      ebayService.searchItems(
+        {
+          q: query || undefined,
+          categoryId: categoryId || undefined,
+          listingMode,
+          limit,
+          ...(minPrice ? { minPrice } : {}),
+          ...(maxPrice ? { maxPrice } : {}),
+          ...(conditionIds ? { conditionIds } : {}),
+          ...(aspectFilter ? { aspectFilter } : {}),
+          ...(huntBrand ? { huntBrand } : {}),
+          ...(huntModel ? { huntModel } : {}),
+          ...(buyerProtectionMode ? { buyerProtectionMode } : {}),
+        },
+        { signal }
+      ),
     retry: 1,
     staleTime,
     ...(initialData ? { initialData, initialDataUpdatedAt: staleTime > 0 ? Date.now() : 0 } : {}),
