@@ -1001,7 +1001,7 @@ export async function startStockXFounderOauth() {
 }
 
 export async function runStockXFounderAudit() {
-  const { data } = await api.post('/stockx/audit');
+  const { data } = await api.post('/stockx/audit', {}, { timeout: 180000 });
   return data;
 }
 

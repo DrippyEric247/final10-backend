@@ -13,6 +13,20 @@ function yesNo(value) {
   return value ? 'yes' : 'no';
 }
 
+function money(value) {
+  return value == null || value === '' ? '—' : String(value);
+}
+
+function capabilityLine(label, capability) {
+  const status = yesNo(capability?.accessible);
+  const detail = capability?.error
+    ? ` (${capability.errorClass || 'error'}: ${capability.error})`
+    : capability?.httpStatus
+      ? ` (HTTP ${capability.httpStatus})`
+      : '';
+  return `${label}: ${status}${detail}`;
+}
+
 export default function StockXFounderAuditPage() {
   const { user, loading } = useAuth();
   const allowed = isFounderAdminEmail(user) || isSuperAdminUser(user);
@@ -120,10 +134,10 @@ export default function StockXFounderAuditPage() {
         <section>
           <h2>Capability report</h2>
           <ul>
-            <li>Catalog search: {yesNo(capabilities.catalogSearch?.accessible)}</li>
-            <li>Product identification: {yesNo(capabilities.productIdentification?.accessible)}</li>
-            <li>Variants: {yesNo(capabilities.variants?.accessible)}</li>
-            <li>Market pricing: {yesNo(capabilities.marketPricing?.accessible)}</li>
+            <li>{capabilityLine('Catalog search', capabilities.catalogSearch)}</li>
+            <li>{capabilityLine('Product identification', capabilities.productIdentification)}</li>
+            <li>{capabilityLine('Variants', capabilities.variants)}</li>
+            <li>{capabilityLine('Market pricing', capabilities.marketPricing)}</li>
             <li>Highest bids: {yesNo(capabilities.highestBids?.accessible)}</li>
             <li>Lowest asks: {yesNo(capabilities.lowestAsks?.accessible)}</li>
             <li>Sell Faster: {yesNo(capabilities.sellFaster?.accessible)}</li>
@@ -133,6 +147,52 @@ export default function StockXFounderAuditPage() {
             <li>Category coverage: {yesNo(capabilities.categoryCoverage?.accessible)}</li>
             <li>Market data archived: {yesNo(report.archivedMarketData)}</li>
           </ul>
+          {Array.isArray(report.marketSamples) && report.marketSamples.length ? (
+            <div>
+              <h3>Market samples</h3>
+              <p>Live probe values only. These amounts are not archived.</p>
+              {report.marketSamples.map((sample) => (
+                <section key={sample.productId || sample.query} style={{ marginBottom: 16 }}>
+                  <strong>{sample.title || sample.query}</strong>
+                  {sample.productMarket?.error ? (
+                    <p>
+                      Product market-data: HTTP {sample.productMarket.httpStatus} ({sample.productMarket.errorClass}: {sample.productMarket.error})
+                    </p>
+                  ) : (
+                    <p>Product market-data: HTTP {sample.productMarket?.httpStatus || '—'}</p>
+                  )}
+                  <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
+                    <thead>
+                      <tr>
+                        <th align="left">Size</th>
+                        <th align="left">Highest bid</th>
+                        <th align="left">Lowest ask</th>
+                        <th align="left">Sell Faster</th>
+                        <th align="left">Earn More</th>
+                        <th align="left">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(sample.variantSamples || []).map((row) => (
+                        <tr key={row.variantId}>
+                          <td>{row.size || '—'}</td>
+                          <td>{money(row.highestBidAmount)}</td>
+                          <td>{money(row.lowestAskAmount)}</td>
+                          <td>{money(row.sellFasterAmount)}</td>
+                          <td>{money(row.earnMoreAmount)}</td>
+                          <td>
+                            {row.accessible
+                              ? `HTTP ${row.httpStatus}`
+                              : `HTTP ${row.httpStatus} (${row.errorClass}: ${row.error})`}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              ))}
+            </div>
+          ) : null}
           {Array.isArray(report.notes) && report.notes.length ? (
             <ul>
               {report.notes.map((note) => (

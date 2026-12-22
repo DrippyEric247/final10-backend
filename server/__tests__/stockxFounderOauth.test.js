@@ -18,7 +18,11 @@ const {
   isAllowedReadPath,
 } = require('../services/stockxApiClient');
 const { createOauthState, consumeOauthState } = require('../services/stockxOAuthService');
-const { summarizeMarket } = require('../services/stockxAuditService');
+const {
+  classifyStockXResult,
+  summarizeErrorBody,
+  summarizeMarket,
+} = require('../services/stockxAuditService');
 const stockxRoutes = require('../routes/stockxRoutes');
 
 const RAW_MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/final10';
@@ -97,6 +101,58 @@ describe('StockX founder OAuth and read-only audit guards', () => {
     expect(summary.fields.highestBidAmount).toBe(true);
     expect(summary.fields.sellFasterAmount).toBe(true);
     expect(summary.fields.earnMoreAmount).toBe(true);
+  });
+
+  test('market summary reads nested standardMarketData when top-level amounts are absent', () => {
+    const summary = summarizeMarket({
+      productId: 'p1',
+      variantId: 'v1',
+      currencyCode: 'USD',
+      standardMarketData: {
+        lowestAsk: '210',
+        highestBidAmount: '190',
+        sellFaster: '209',
+        earnMore: '215',
+      },
+    });
+    expect(summary.received).toBe(true);
+    expect(summary.fields.lowestAskAmount).toBe(true);
+    expect(summary.fields.highestBidAmount).toBe(true);
+    expect(summary.fields.sellFasterAmount).toBe(true);
+    expect(summary.fields.earnMoreAmount).toBe(true);
+    expect(summary.fieldSources.lowestAskAmount).toBe('standardMarketData');
+    expect(summary.liveProbe.lowestAskAmount).toBe('210');
+    expect(summary.liveProbe.highestBidAmount).toBe('190');
+    expect(summary.liveProbe.sellFasterAmount).toBe('209');
+    expect(summary.liveProbe.earnMoreAmount).toBe('215');
+  });
+
+  test('market summary does not treat StockX error bodies as received market data', () => {
+    const summary = summarizeMarket({
+      errorMessage: 'Please setup valid billing and shipping information on www.stockx.com',
+      statusCode: 400,
+    });
+    expect(summary.received).toBe(false);
+    expect(summary.error).toMatch(/billing and shipping/i);
+  });
+
+  test('error reporting prefers StockX errorMessage and classifies account setup separately', () => {
+    expect(
+      summarizeErrorBody({
+        errorMessage: 'Please setup valid billing and shipping information on www.stockx.com',
+        statusCode: 400,
+      })
+    ).toMatch(/billing and shipping/i);
+    expect(
+      classifyStockXResult(400, {
+        errorMessage: 'Please setup valid billing and shipping information on www.stockx.com',
+        statusCode: 400,
+      }).class
+    ).toBe('account_setup_required');
+    expect(classifyStockXResult(429, { message: 'Too Many Requests' }).class).toBe('rate_limit');
+    expect(classifyStockXResult(403, { message: 'Unauthorized' }).class).toBe(
+      'insufficient_permissions_or_auth'
+    );
   });
 });
 
