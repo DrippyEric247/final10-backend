@@ -42,16 +42,16 @@ describe('perkMachine spin — unit', () => {
   });
 
   test('validateSpinRewardConfig rejects supply_drop when enum missing perk_machine', () => {
-    jest.resetModules();
-    jest.doMock('../models/SupplyDrop', () => ({
-      schema: { path: () => ({ enumValues: ['admin', 'test'] }) },
-    }));
-    const { validateSpinRewardConfig: validate } = require('../config/perkMachineRewards');
-    const result = validate({ id: 'supply_drop', type: 'supply_drop' });
-    expect(result.valid).toBe(false);
-    expect(result.code).toBe('REWARD_CONFIG_UNAVAILABLE');
+    jest.isolateModules(() => {
+      jest.doMock('../models/SupplyDrop', () => ({
+        schema: { path: () => ({ enumValues: ['admin', 'test'] }) },
+      }));
+      const { validateSpinRewardConfig: validate } = require('../config/perkMachineRewards');
+      const result = validate({ id: 'supply_drop', type: 'supply_drop' });
+      expect(result.valid).toBe(false);
+      expect(result.code).toBe('REWARD_CONFIG_UNAVAILABLE');
+    });
     jest.dontMock('../models/SupplyDrop');
-    jest.resetModules();
   });
 
   test('invalid mode returns INVALID_MODE', async () => {

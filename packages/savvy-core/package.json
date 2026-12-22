@@ -7,6 +7,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.js",
+    "./config/savvyCashback": {
+      "import": "./src/config/savvyCashback.js",
+      "require": "./src/config/savvyCashback.js",
+      "default": "./src/config/savvyCashback.js"
+    },
     "./config/savvyRewards": {
       "types": "./src/config/savvyRewards.d.ts",
       "import": "./src/config/savvyRewards.js",

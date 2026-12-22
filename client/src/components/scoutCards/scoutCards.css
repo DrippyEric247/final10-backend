@@ -856,6 +856,10 @@
 .scout-claim--unverified { color: #fda4af; }
 .scout-claim--insufficient { color: #fdba74; }
 
+.scout-card-face--back .savvy-cashback-preview {
+  margin: 8px 0;
+}
+
 .scout-card-actions {
   position: relative;
   z-index: 3;

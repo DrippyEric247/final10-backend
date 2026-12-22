@@ -92,7 +92,7 @@ router.post('/redeem', auth, async (req, res) => {
     const spend = await debitSavvy(user, {
       amount: pts,
       source: 'auction_redeem',
-      idempotencyKey: `redeem:${idempotencyKey}`,
+      idempotencyKey: `redeem:${user._id}:${String(idempotencyKey).trim()}`.slice(0, 180),
       meta: { auctionId: auctionId || 'n/a' },
     });
 
@@ -100,10 +100,13 @@ router.post('/redeem', auth, async (req, res) => {
       return res.status(400).json({ error: 'Insufficient points' });
     }
 
-    await user.save();
-
-    const discountUSD = pts * CFG.DISCOUNT_RATIO;
-    return res.json({ ok: true, discountUSD, newBalance: spend.newBalance });
+    const discountUSD = spend.duplicate ? 0 : pts * CFG.DISCOUNT_RATIO;
+    return res.json({
+      ok: true,
+      duplicate: Boolean(spend.duplicate),
+      discountUSD,
+      newBalance: spend.newBalance,
+    });
   } catch (err) {
     console.error('Redeem error', err);
     return res.status(500).json({ error: 'Redeem failed' });
@@ -131,7 +134,6 @@ router.post('/convert-credits', auth, async (req, res) => {
       points: req.body?.points,
       idempotencyKey: req.body?.idempotencyKey,
     });
-    await user.save();
     res.json(result);
   } catch (err) {
     if (err.status) {
@@ -151,7 +153,6 @@ router.post('/redeem-store', auth, async (req, res) => {
       itemId: req.body?.itemId,
       idempotencyKey: req.body?.idempotencyKey,
     });
-    await user.save();
     res.json(result);
   } catch (err) {
     if (err.status) {

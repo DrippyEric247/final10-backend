@@ -206,9 +206,13 @@ function passesAntiAbuse(track, soldAt, verification) {
       message: 'Flip rewards unlock after your listing has been active long enough.',
     };
   }
-  const v = String(verification || 'user').toLowerCase();
-  if (v !== 'api' && v !== 'user' && v !== 'user_confirmed') {
-    return { ok: false, code: 'verification', message: 'Unsupported verification source.' };
+  const v = String(verification || '').toLowerCase();
+  if (v !== 'api') {
+    return {
+      ok: false,
+      code: 'verification',
+      message: 'Sale rewards require marketplace verification. Customer confirmation and receipts cannot mint Savvy.',
+    };
   }
   return { ok: true };
 }

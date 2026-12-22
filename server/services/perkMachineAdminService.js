@@ -54,16 +54,25 @@ async function adminResetFreeSpin(user, adminUser) {
   return { status: getPerkMachineStatus(user), adminLog: log };
 }
 
-async function adminGrantSavvy(user, amount = 500, adminUser) {
+async function adminGrantSavvy(user, amount = 500, adminUser, idempotencyKey) {
   const n = Math.round(Number(amount) || 0);
-  const runId = `${Date.now()}_${Math.random().toString(16).slice(2, 8)}`;
+  const key = String(idempotencyKey || '').trim();
+  if (!key) {
+    const err = new Error('idempotencyKey is required');
+    err.status = 400;
+    throw err;
+  }
+  if (n <= 0 || n > 100000) {
+    const err = new Error('Grant amount must be between 1 and 100000');
+    err.status = 400;
+    throw err;
+  }
   const credit = await creditSavvy(user, {
     amount: n,
     source: 'admin_perk_machine_grant',
-    idempotencyKey: `admin_perk_grant:${user._id}:${runId}`,
+    idempotencyKey: `admin_perk_grant:${user._id}:${key}`.slice(0, 180),
     meta: { adminId: String(adminUser._id) },
   });
-  await user.save();
   const log = logAdminPerkAction('grant_savvy', adminUser, user, {
     amount: n,
     newBalance: credit.newBalance,

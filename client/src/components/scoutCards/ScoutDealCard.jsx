@@ -12,6 +12,7 @@ import { dealCardFrontFacts } from "../../lib/dealCardFrontFacts";
 import { DEAL_CARD_TUTORIAL_STARTED, PLAY_DEAL_CARD_TUTORIAL } from "../../lib/dealCardFlipTutorial";
 import { dealCardImageUrl } from "../../lib/dealCardImageUrl";
 import { DealCardFlipTutorialPortal, useFlipDemo } from "./DealCardFlipTutorial";
+import SavvyCashbackPreview from "../wallet/SavvyCashbackPreview";
 import "./scoutCards.css";
 
 const PARTICLE_COUNT = { common: 0, rare: 4, epic: 5, legendary: 6, mythic: 6 };
@@ -371,6 +372,7 @@ function ScoutDealCard({
                 </span>
               </div>
               <p className="scout-back-note">Evidence confidence is rated separately from card rarity.</p>
+              <SavvyCashbackPreview compact />
               {listing.listingId ? <p className="scout-back-id">Listing ID {listing.listingId}</p> : null}
 
               <section className="scout-back-section" aria-label="Pricing">

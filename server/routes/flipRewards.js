@@ -8,8 +8,6 @@ const { getEntitlementByUserId } = require('../services/premiumEntitlementServic
 const { creditSavvy } = require('../services/savvyBalanceService');
 const {
   computeListingBonusAfterFlipScore,
-  computeSaleStack,
-  passesAntiAbuse,
   applyDailyCap,
   EARLY_CANCEL_WINDOW_MS,
 } = require('../services/flipRewardsService');
@@ -57,9 +55,14 @@ async function creditSavvyWithCap(
     return { awarded: 0, capped, ledgerWritten: true, duplicate: true };
   }
 
-  await userDoc.save();
-  if (typeof userDoc.bumpWeeklyStat === 'function') {
-    await userDoc.bumpWeeklyStat('savvyEarned', award);
+  const fresh = await User.findById(userDoc._id);
+  if (fresh) {
+    fresh.flipRewardsDay = userDoc.flipRewardsDay;
+    fresh.flipRewardsPointsToday = userDoc.flipRewardsPointsToday;
+    await fresh.save();
+    if (typeof fresh.bumpWeeklyStat === 'function') {
+      await fresh.bumpWeeklyStat('savvyEarned', award);
+    }
   }
   await SavvyFlipRewardLog.create({
     userId: userDoc._id,
@@ -103,22 +106,6 @@ async function recordFlipRewardStub(
   }).catch((err) => {
     if (err?.code !== 11000) throw err;
   });
-}
-
-function bumpFlipGamification(userDoc, flipScoreRaw) {
-  const fs = Number(flipScoreRaw);
-  if (!Number.isFinite(fs)) return;
-  userDoc.flipTotalCompleted = Number(userDoc.flipTotalCompleted || 0) + 1;
-  userDoc.flipScoreLifetimeSum = Number(userDoc.flipScoreLifetimeSum || 0) + fs;
-  const best = userDoc.flipBestScoreEver;
-  if (!Number.isFinite(best) || fs > best) {
-    userDoc.flipBestScoreEver = fs;
-  }
-  const badges = Array.isArray(userDoc.badges) ? [...userDoc.badges] : [];
-  if (fs >= 8.5 && !badges.includes('elite_flip')) {
-    badges.push('elite_flip');
-  }
-  userDoc.badges = badges;
 }
 
 /**
@@ -289,163 +276,20 @@ router.post('/cancel-listing', async (req, res) => {
 
 /**
  * POST /api/flip-rewards/confirm-sale
+ * Customer confirmation, typed sold prices, and receipts cannot mint Savvy.
  */
 router.post('/confirm-sale', async (req, res) => {
   try {
-    const premium = await isPremiumUser(req.user.id);
     const sellerListingId = extractSellerListingId(req.body.sellerListingId || req.body.listingId);
     if (!sellerListingId) {
       return res.status(400).json({ message: 'seller listing id required' });
     }
-    const soldPrice = Number(req.body.soldPrice);
-    if (!Number.isFinite(soldPrice) || soldPrice <= 0) {
-      return res.status(400).json({ message: 'valid soldPrice required' });
-    }
-    const soldAt = req.body.soldAt ? new Date(req.body.soldAt) : new Date();
-    const feePct = req.body.feePct != null ? Number(req.body.feePct) : undefined;
-    const verification = String(req.body.verification || 'user');
-
-    const track = await FlipTrackedListing.findOne({
-      user: req.user.id,
-      sellerListingId,
-    });
-    if (!track) {
-      return res.status(404).json({
-        message: 'No flip-tracked listing found. Register your listing from Promote or the listing assistant first.',
-      });
-    }
-
-    const abuse = passesAntiAbuse(track, soldAt, verification);
-    if (!abuse.ok) {
-      return res.status(400).json({ code: abuse.code, message: abuse.message });
-    }
-
-    const stack = computeSaleStack(track, { soldPrice, soldAt, feePct, verification }, { premium });
-    const idemRaw =
-      typeof req.body.idempotencyKey === 'string' && req.body.idempotencyKey.trim().length > 8
-        ? req.body.idempotencyKey.trim().slice(0, 120)
-        : null;
-    const idempotencyKey =
-      idemRaw ||
-      `flip_sale_stack_${req.user.id}_${sellerListingId}_${soldAt.getTime()}`;
-
-    const user = await User.findById(req.user.id);
-    if (!user) return res.status(404).json({ message: 'User not found' });
-
-    const existing = await SavvyFlipRewardLog.findOne({ idempotencyKey }).lean();
-    if (existing) {
-      let bd = [];
-      if (Array.isArray(existing.breakdown)) bd = existing.breakdown;
-      else if (Array.isArray(existing.breakdown?.breakdown)) bd = existing.breakdown.breakdown;
-      const fsDup =
-        existing.flipScoreAtCompletion != null
-          ? Math.round(Number(existing.flipScoreAtCompletion) * 10) / 10
-          : null;
-      return res.json({
-        success: true,
-        duplicate: true,
-        totalPoints: existing.points,
-        breakdown: bd,
-        headline: '🔥 Smart Flip Complete!',
-        subcopy: '💰 You made a smart move',
-        savvyLine: `+${existing.points} Savvy Points banked`,
-        flipScoreExecuted: fsDup,
-        executionLine:
-          fsDup != null ? `You executed a ${fsDup} Flip Score deal` : null,
-        eliteBadgeUnlocked: fsDup != null && fsDup >= 8.5,
-      });
-    }
-
-    const fsCompletion =
-      stack.flipScoreUsed != null ? stack.flipScoreUsed : Number(track.flipScore);
-    const hadEliteBadge =
-      Array.isArray(user.badges) && user.badges.includes('elite_flip');
-
-    const saleCredit = await creditSavvyWithCap(
-      user,
-      stack.totalPoints,
-      premium,
-      idempotencyKey,
-      'flip_sale_stack',
-      sellerListingId,
-      { breakdown: stack.breakdown, preMult: stack.preMult, roiPct: stack.roiPct, multiplier: stack.multiplier },
-      fsCompletion
-    );
-    const { awarded, capped, ledgerWritten } = saleCredit;
-
-    if (!ledgerWritten) {
-      await recordFlipRewardStub(
-        user._id,
-        idempotencyKey,
-        'sale_stack',
-        sellerListingId,
-        {
-          reason: stack.totalPoints > 0 ? 'daily_cap' : 'zero_stack',
-          requested: stack.totalPoints,
-        },
-        capped,
-        fsCompletion
-      );
-    }
-
-    track.status = 'sold';
-    await track.save();
-
-    bumpFlipGamification(user, track.flipScore);
-    await user.save();
-
-    const breakdownOut = stack.breakdown.map((b) => ({
-      label: b.label,
-      points: b.points,
-    }));
-    const capShortfall = Math.max(0, stack.totalPoints - awarded);
-    if (capShortfall > 0 && !premium) {
-      breakdownOut.push({
-        label: 'Free daily cap',
-        points: -capShortfall,
-        cap: true,
-      });
-    }
-
-    const fsOut = Number.isFinite(fsCompletion) ? Math.round(fsCompletion * 10) / 10 : null;
-    const eliteNow = fsOut != null && fsOut >= 8.5;
-    const eliteFresh = eliteNow && !hadEliteBadge;
-
-    return res.json({
-      success: true,
-      totalPoints: awarded,
-      theoreticalTotal: stack.totalPoints,
-      dailyCapShortfall: capShortfall,
-      premium,
-      roiPct: stack.roiPct,
-      multiplier: stack.multiplier,
-      breakdown: breakdownOut,
-      headline: '🔥 Smart Flip Complete!',
-      subcopy: '💰 You made a smart move',
-      savvyLine: `+${awarded} Savvy Points banked`,
-      flipScoreExecuted: fsOut,
-      executionLine: fsOut != null ? `You executed a ${fsOut} Flip Score deal` : null,
-      eliteBadgeUnlocked: eliteFresh,
-      eliteFlipBadge: eliteNow,
-      flipGamification: {
-        bestFlipScoreEver: user.flipBestScoreEver != null ? Math.round(user.flipBestScoreEver * 10) / 10 : null,
-        totalFlipsCompleted: user.flipTotalCompleted || 0,
-        averageFlipScore:
-          user.flipTotalCompleted > 0
-            ? Math.round((user.flipScoreLifetimeSum / user.flipTotalCompleted) * 10) / 10
-            : null,
-      },
+    return res.status(403).json({
+      code: 'SALE_VERIFICATION_REQUIRED',
+      message: 'Flip sale rewards require marketplace verification. Customer confirmation cannot mint Savvy.',
     });
   } catch (err) {
     console.error('flip-rewards confirm-sale', err);
-    if (err?.code === 11000) {
-      return res.json({
-        success: true,
-        duplicate: true,
-        headline: '🔥 Smart Flip Complete!',
-        subcopy: '💰 You made a smart move',
-      });
-    }
     return res.status(500).json({ message: 'Server error' });
   }
 });

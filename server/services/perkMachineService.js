@@ -579,6 +579,19 @@ async function refundFailedSpinSavvy(user, { spinId, amount, spendSource }) {
   });
 }
 
+async function reverseFailedSpinSavvyGrants(user, { spinId, amount }) {
+  const reverseAmount = Math.round(Number(amount) || 0);
+  if (!spinId || reverseAmount <= 0) return;
+  const { debitSavvy } = require('./savvyBalanceService');
+  await debitSavvy(user, {
+    amount: reverseAmount,
+    source: 'perk_machine_grant_reversal',
+    idempotencyKey: `perk_spin_grant_reversal:${spinId}`,
+    note: 'Perk Machine spin failed — granted Savvy reversed',
+    meta: { spinId, source: 'spin_failure_reversal' },
+  });
+}
+
 async function spinPerkMachine(user, options = {}) {
   const trace = createSpinTracer(options.spinTraceId);
   const spinTraceId = trace.spinTraceId;
@@ -765,6 +778,7 @@ async function spinPerkMachine(user, options = {}) {
       freeSpinAvailable,
       savvyCost,
       savvySpent: false,
+      savvyGranted: 0,
       spendSource: null,
       usedPaid3Token,
       usedPaid2Token,
@@ -820,52 +834,7 @@ async function spinPerkMachine(user, options = {}) {
     let grantIndex = 0;
     let totalNukeBonusSavvy = 0;
 
-    spinContext.stage = 'reward_generation';
-    trace.logStart('DB_TRANSACTION', { note: 'logical spin transaction — rewards then persist' });
-    for (const pick of rawPicks) {
-      if (pick.type === MULTIPLIER_TYPE) {
-        rewards.push(
-          await trace.runStage(
-            `REWARD_GRANT_${grantIndex}`,
-            () => applyReward(user, pick, `${spinId}:${grantIndex}`),
-            {
-              ...sanitizeRewardForGrantLog(pick),
-              slot: grantIndex,
-              handler: resolveGrantHandler(pick.type),
-            }
-          )
-        );
-        grantIndex += 1;
-        continue;
-      }
-
-      let scaled = multiplierFactor > 1 ? scaleRewardForMultiplier(pick, multiplierFactor) : pick;
-      if (nukeSnapshot.active) {
-        const nukeApplied = applyNukeMultiplierToReward(scaled, nukeSnapshot.multiplier);
-        scaled = nukeApplied.reward;
-        totalNukeBonusSavvy += nukeApplied.nukeBonusSavvy || 0;
-      }
-      const grantLogPayload = {
-        ...sanitizeRewardForGrantLog(scaled),
-        slot: grantIndex,
-        handler: resolveGrantHandler(scaled.type),
-      };
-      validateRewardBeforeGrant(scaled);
-      const granted = await trace.runStage(
-        `REWARD_GRANT_${grantIndex}`,
-        () => applyReward(user, scaled, `${spinId}:${grantIndex}`),
-        grantLogPayload
-      );
-      if (scaled.nukeBonusSavvy) granted.nukeBonusSavvy = scaled.nukeBonusSavvy;
-      if (scaled.nukeMultiplier) granted.nukeMultiplier = scaled.nukeMultiplier;
-      rewards.push(granted);
-      grantIndex += 1;
-    }
-    trace.logOk('REWARD_GRANT', {
-      count: rewards.length,
-      rewardTypes: rewards.map((r) => r.type),
-    });
-
+    // Debit before any reward is granted so a failed spend cannot leave unpaid rewards.
     spinContext.stage = 'savvy_spend';
     if (mode !== SPIN_MODES.FREE && savvyCost > 0 && !options.adminBypassCost) {
       const spendSource = savvySaleApplied ? 'perk_spin_sale_discount' : 'perk_machine_spin';
@@ -914,6 +883,53 @@ async function spinPerkMachine(user, options = {}) {
       trace.logOk('WALLET_DEBIT', { skipped: true, reason: isFreeSpin ? 'free_spin' : 'zero_cost' });
       trace.logOk('WALLET_LEDGER', { skipped: true });
     }
+
+    spinContext.stage = 'reward_generation';
+    trace.logStart('DB_TRANSACTION', { note: 'logical spin transaction — rewards then persist' });
+    for (const pick of rawPicks) {
+      if (pick.type === MULTIPLIER_TYPE) {
+        const multiplierGrant = await trace.runStage(
+            `REWARD_GRANT_${grantIndex}`,
+            () => applyReward(user, pick, `${spinId}:${grantIndex}`),
+            {
+              ...sanitizeRewardForGrantLog(pick),
+              slot: grantIndex,
+              handler: resolveGrantHandler(pick.type),
+            }
+          );
+        rewards.push(multiplierGrant);
+        spinContext.savvyGranted += Number(multiplierGrant.savvyGranted) || 0;
+        grantIndex += 1;
+        continue;
+      }
+
+      let scaled = multiplierFactor > 1 ? scaleRewardForMultiplier(pick, multiplierFactor) : pick;
+      if (nukeSnapshot.active) {
+        const nukeApplied = applyNukeMultiplierToReward(scaled, nukeSnapshot.multiplier);
+        scaled = nukeApplied.reward;
+        totalNukeBonusSavvy += nukeApplied.nukeBonusSavvy || 0;
+      }
+      const grantLogPayload = {
+        ...sanitizeRewardForGrantLog(scaled),
+        slot: grantIndex,
+        handler: resolveGrantHandler(scaled.type),
+      };
+      validateRewardBeforeGrant(scaled);
+      const granted = await trace.runStage(
+        `REWARD_GRANT_${grantIndex}`,
+        () => applyReward(user, scaled, `${spinId}:${grantIndex}`),
+        grantLogPayload
+      );
+      if (scaled.nukeBonusSavvy) granted.nukeBonusSavvy = scaled.nukeBonusSavvy;
+      if (scaled.nukeMultiplier) granted.nukeMultiplier = scaled.nukeMultiplier;
+      rewards.push(granted);
+      spinContext.savvyGranted += Number(granted.savvyGranted) || 0;
+      grantIndex += 1;
+    }
+    trace.logOk('REWARD_GRANT', {
+      count: rewards.length,
+      rewardTypes: rewards.map((r) => r.type),
+    });
 
     trace.logOk('BALANCE_UPDATED', {
       savvySpent: spinContext.savvySpent,
@@ -1184,6 +1200,16 @@ async function spinPerkMachine(user, options = {}) {
         savvySpent: spinContext.savvySpent,
         lastOkStage: trace.getLastOkStage(),
       });
+      if (spinContext.savvyGranted > 0) {
+        try {
+          await reverseFailedSpinSavvyGrants(user, {
+            spinId: spinContext.spinId,
+            amount: spinContext.savvyGranted,
+          });
+        } catch (reverseErr) {
+          console.error('[perk-machine/spin] savvy grant reversal failed:', reverseErr?.message || reverseErr);
+        }
+      }
       if (spinContext.savvySpent && spinContext.savvyCost > 0) {
         try {
           await refundFailedSpinSavvy(user, spinContext);

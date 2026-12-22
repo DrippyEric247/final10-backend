@@ -611,7 +611,11 @@ export async function adminPerkMachineResetFreeSpin() {
 }
 
 export async function adminPerkMachineGrantSavvy(amount = 500) {
-  const { data } = await api.post("/perk-machine/admin/grant-savvy", { amount });
+  const idempotencyKey =
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `admin_grant_${Date.now()}`;
+  const { data } = await api.post("/perk-machine/admin/grant-savvy", { amount, idempotencyKey });
   return data;
 }
 
@@ -866,7 +870,11 @@ export async function adminEggExchangeGrantLegendary() {
 }
 
 export async function adminEggExchangeGrantSavvy(amount = 20000) {
-  const { data } = await api.post("/eggs/exchange/admin/grant-savvy", { amount });
+  const idempotencyKey =
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `admin_egg_grant_${Date.now()}`;
+  const { data } = await api.post("/eggs/exchange/admin/grant-savvy", { amount, idempotencyKey });
   return data;
 }
 

@@ -322,11 +322,16 @@ router.get('/user/:userId', requireOwnerAccess, async (req, res) => {
 router.post('/grant-points', requireOwnerAccess, async (req, res) => {
   try {
     const { userId, points, reason = 'Owner grant' } = req.body;
-    
-    if (!userId || !points || points <= 0) {
+    const idempotencyKey = String(req.body?.idempotencyKey || '').trim();
+    const amount = Math.round(Number(points) || 0);
+
+    if (!userId || amount <= 0 || amount > 100000) {
       return res.status(400).json({ 
         message: 'Valid user ID and positive points amount required' 
       });
+    }
+    if (!idempotencyKey) {
+      return res.status(400).json({ message: 'idempotencyKey is required' });
     }
     
     const user = await User.findById(userId);
@@ -335,24 +340,29 @@ router.post('/grant-points', requireOwnerAccess, async (req, res) => {
     }
     
     // Grant Savvy via canonical balance service (legacy User.points is not mutated)
-    await creditSavvy(user, {
-      amount: points,
+    const grant = await creditSavvy(user, {
+      amount,
       source: 'owner_grant',
-      idempotencyKey: `owner_grant:${userId}:${crypto.randomUUID()}`,
+      idempotencyKey: `owner_grant:${userId}:${idempotencyKey}`.slice(0, 180),
       meta: { reason, grantedBy: req.superAdmin.username },
     });
-    
-    // Add to audit trail
-    user.ownerGrants = user.ownerGrants || [];
-    user.ownerGrants.push({
-      type: 'points',
-      amount: points,
-      reason: reason,
-      grantedBy: req.superAdmin.username,
-      grantedAt: new Date()
-    });
-    
-    await user.save();
+
+    if (!grant.duplicate) {
+      await User.updateOne(
+        { _id: userId },
+        {
+          $push: {
+            ownerGrants: {
+              type: 'points',
+              amount,
+              reason,
+              grantedBy: req.superAdmin.username,
+              grantedAt: new Date(),
+            },
+          },
+        }
+      );
+    }
     
     console.log(`🎯 Owner granted ${points} points to user ${user.username} (${userId})`);
     
@@ -362,7 +372,7 @@ router.post('/grant-points', requireOwnerAccess, async (req, res) => {
       user: {
         id: user._id,
         username: user.username,
-        newPointsBalance: user.pointsBalance,
+        newPointsBalance: grant.newBalance,
         newLifetimePoints: user.lifetimePointsEarned
       }
     });

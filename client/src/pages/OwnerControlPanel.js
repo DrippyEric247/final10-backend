@@ -395,6 +395,10 @@ const OwnerControlPanel = () => {
         case 'points':
           endpoint = buildApiUrl('/owner/grant-points');
           payload.points = parseInt(grantAmount);
+          payload.idempotencyKey =
+            typeof crypto !== 'undefined' && crypto.randomUUID
+              ? crypto.randomUUID()
+              : `owner_grant_${Date.now()}`;
           break;
         case 'lifetime':
           endpoint = buildApiUrl('/owner/grant-lifetime-subscription');

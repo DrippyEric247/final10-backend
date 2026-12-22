@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AutoFlipSuggestion } from "./AutoFlipSuggestions";
 import FlipScoreCallout from "./FlipScoreCallout";
@@ -8,10 +8,6 @@ import SavvyFlipSaleRewardModal, {
 import { useAuth } from "../../context/AuthContext";
 import { estimateMaxSavvyPointsForFlip } from "../../lib/flipSavvyPotential";
 import { isPremiumSeller } from "../../lib/sellerPremium";
-import {
-  confirmFlipSale,
-  extractSellerListingIdFromPaste,
-} from "../../services/flipRewardsService";
 import "../../styles/SellerTrendIntel.css";
 
 const DEFAULT_FEE_PCT = 13.5;
@@ -49,17 +45,15 @@ function profitZone(net: number, roiPct: number, buy: number): ProfitZone {
 }
 
 export default function FlipProfitCalculatorModal({ deal, onClose }: Props) {
-  const { user, refreshProfile } = useAuth();
+  const { user } = useAuth();
   const [buy, setBuy] = useState(() => String(deal.buyPrice));
   const [sell, setSell] = useState(() => String(deal.estimatedResellPrice));
   const [feePct, setFeePct] = useState(DEFAULT_FEE_PCT);
   const [shipping, setShipping] = useState("");
   const [sellerListingIdRaw, setSellerListingIdRaw] = useState("");
   const [saleErr, setSaleErr] = useState<string | null>(null);
-  const [saleBusy, setSaleBusy] = useState(false);
   const [rewardOpen, setRewardOpen] = useState(false);
   const [rewardPayload, setRewardPayload] = useState<SavvyFlipSaleRewardPayload | null>(null);
-  const idemRef = useRef<string>("");
 
   const applyDeal = useCallback(() => {
     setBuy(String(deal.buyPrice));
@@ -112,64 +106,8 @@ export default function FlipProfitCalculatorModal({ deal, onClose }: Props) {
       setSaleErr("Log in to bank Savvy Points for verified flips.");
       return;
     }
-    const sid = extractSellerListingIdFromPaste(sellerListingIdRaw);
-    if (!sid) {
-      setSaleErr("Paste your live resale listing id (digits from your post), not the buy link.");
-      return;
-    }
-    if (!sellN || sellN <= 0) {
-      setSaleErr("Enter what you sold for (or keep “What you sell for” filled).");
-      return;
-    }
-    idemRef.current =
-      typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `flip_sale_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-    setSaleBusy(true);
-    try {
-      const res = await confirmFlipSale({
-        sellerListingId: sid,
-        soldPrice: sellN,
-        feePct,
-        verification: "user",
-        idempotencyKey: idemRef.current,
-      });
-      if (!res.success) {
-        setSaleErr(typeof res.message === "string" ? res.message : "Could not apply rewards.");
-        return;
-      }
-      const bd = Array.isArray(res.breakdown) ? res.breakdown : [];
-      setRewardPayload({
-        headline: res.headline || "🔥 Smart Flip Complete!",
-        subcopy: res.subcopy || "💰 You made a smart move",
-        savvyLine: res.savvyLine || `+${res.totalPoints ?? 0} Savvy Points banked`,
-        totalPoints: Number(res.totalPoints) || 0,
-        theoreticalTotal: res.theoreticalTotal,
-        dailyCapShortfall: res.dailyCapShortfall,
-        executionLine:
-          typeof res.executionLine === "string" && res.executionLine.trim()
-            ? res.executionLine.trim()
-            : null,
-        eliteBadgeUnlocked: Boolean(res.eliteBadgeUnlocked),
-        flipGamification: res.flipGamification ?? null,
-        breakdown: bd.map((row: { label?: string; points?: number; cap?: boolean }) => ({
-          label: String(row.label || ""),
-          points: Number(row.points) || 0,
-          cap: Boolean(row.cap),
-        })),
-      });
-      setRewardOpen(true);
-      void refreshProfile?.();
-    } catch (e: unknown) {
-      const msg =
-        e && typeof e === "object" && "response" in e
-          ? (e as { response?: { data?: { message?: string } } }).response?.data?.message
-          : null;
-      setSaleErr(msg || "Server could not verify this flip yet. Check listing id and timing rules.");
-    } finally {
-      setSaleBusy(false);
-    }
-  }, [user, sellerListingIdRaw, sellN, feePct, refreshProfile]);
+    setSaleErr("Flip sale rewards stay locked until the marketplace confirms the sale. A typed sold price cannot mint Savvy.");
+  }, [user]);
 
   const node = (
     <div
@@ -314,10 +252,9 @@ export default function FlipProfitCalculatorModal({ deal, onClose }: Props) {
               <button
                 type="button"
                 className="seller-flip-btn"
-                disabled={saleBusy}
                 onClick={() => void claimFlipSale()}
               >
-                {saleBusy ? "Checking…" : "I sold it — claim Savvy Points"}
+                Sale rewards wait for marketplace verification
               </button>
             </div>
           </div>

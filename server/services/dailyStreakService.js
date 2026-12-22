@@ -439,9 +439,10 @@ async function claimDailyStreak(user) {
   await user.save();
 
   try {
-    if (!shouldEmitBattlePassProgress()) return;
-    const { onDailyStreakClaimedForBattlePass } = require('./progressionServerEventsService');
-    await onDailyStreakClaimedForBattlePass(user._id, streak, today);
+    if (shouldEmitBattlePassProgress()) {
+      const { onDailyStreakClaimedForBattlePass } = require('./progressionServerEventsService');
+      await onDailyStreakClaimedForBattlePass(user._id, streak, today);
+    }
   } catch (_e) {
     /* streak claim must succeed even if BP emit fails */
   }

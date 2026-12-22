@@ -299,7 +299,11 @@ router.post('/admin/grant-savvy', auth, requireAdminAccess(), async (req, res, n
     const user = await User.findById(req.user.id);
     if (!user) return next(new HttpError(404, 'NOT_FOUND', 'User not found'));
     const amount = Number(req.body?.amount) || 500;
-    const result = await adminGrantSavvy(user, amount, req.adminUser || user);
+    const idempotencyKey = String(req.body?.idempotencyKey || '').trim();
+    if (!idempotencyKey) {
+      return next(new HttpError(400, 'IDEMPOTENCY_REQUIRED', 'idempotencyKey is required'));
+    }
+    const result = await adminGrantSavvy(user, amount, req.adminUser || user, idempotencyKey);
     res.json({ message: `Granted ${amount} Savvy.`, ...result });
   } catch (err) {
     console.error('[perk-machine/admin/grant-savvy]', err);

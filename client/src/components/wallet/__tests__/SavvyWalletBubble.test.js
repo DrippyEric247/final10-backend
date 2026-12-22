@@ -12,6 +12,7 @@ let mockBalance = 1200;
 let mockAccount = "u1";
 const mockRefreshMultiplier = jest.fn();
 jest.mock("../../../context/AuthContext", () => ({ useAuth: () => ({ user: { id: mockAccount } }) }));
+jest.mock("../../../lib/useAppConfig", () => ({ useAppConfig: () => ({ cfg: { savvyCashbackPreview: false } }) }));
 jest.mock("../../../store/savvyStore", () => ({
   useSavvyPoints: () => ({
     displaySavvy: mockBalance,

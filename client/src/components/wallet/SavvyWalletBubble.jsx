@@ -18,6 +18,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { SCOUT_COPY } from "../../config/savvyScoutBranding";
 import ActiveBoostsBar from "../inventory/ActiveBoostsBar";
 import SavvyMultiplierBreakdown from "./SavvyMultiplierBreakdown";
+import SavvyCashbackPreview from "./SavvyCashbackPreview";
 import { useActiveBoosts } from "../../hooks/useActiveBoosts";
 import savvyCoin from "../../assets/savvy-points-coin.png";
 import "../../styles/SavvyWalletBubble.css";
@@ -313,6 +314,8 @@ function WalletBody({
                 ) : null}
               </ul>
             </motion.div>
+
+            <SavvyCashbackPreview />
 
             <motion.div
               className="savvy-wallet-actions"
@@ -767,6 +770,8 @@ function SavvyWallet({ preferenceKey }) {
                 ) : null}
               </ul>
             </div>
+
+            <SavvyCashbackPreview />
 
             <motion.div
               className="savvy-wallet-actions"

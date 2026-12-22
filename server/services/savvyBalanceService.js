@@ -36,6 +36,15 @@ function syncUserDocFromDb(userOrId, dbUser) {
   userOrId.lifetimePointsEarned = Math.round(Number(dbUser.lifetimePointsEarned) || 0);
 }
 
+function assertSameUserTransaction(existing, userId) {
+  if (existing?.userId && String(existing.userId) !== String(userId)) {
+    const err = new Error('Idempotency key belongs to a different account.');
+    err.code = 'IDEMPOTENCY_USER_MISMATCH';
+    err.status = 409;
+    throw err;
+  }
+}
+
 function formatDuplicateResult(existing, userOrId) {
   const newBalance =
     existing.balanceAfter != null
@@ -90,6 +99,7 @@ async function adjustSavvyBalance(userOrId, {
   }
 
   const existing = await SavvyTransaction.findOne({ idempotencyKey }).lean();
+  if (existing) assertSameUserTransaction(existing, userId);
   if (existing?.status === 'completed') {
     return formatDuplicateResult(existing, userOrId);
   }
@@ -111,7 +121,10 @@ async function adjustSavvyBalance(userOrId, {
   } catch (e) {
     if (e?.code === 11000) {
       const dup = await SavvyTransaction.findOne({ idempotencyKey }).lean();
-      if (dup) return formatDuplicateResult(dup, userOrId);
+      if (dup) {
+        assertSameUserTransaction(dup, userId);
+        return formatDuplicateResult(dup, userOrId);
+      }
     }
     throw e;
   }

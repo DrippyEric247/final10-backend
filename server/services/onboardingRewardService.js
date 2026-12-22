@@ -34,7 +34,6 @@ async function claimOnboardingFirstMoveReward(user) {
   }
 
   if (grant.granted) {
-    await user.save();
     console.log('[onboardingReward] first move granted', {
       userId: String(user._id),
       rewardAmount: grant.amount,

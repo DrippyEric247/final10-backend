@@ -2,8 +2,37 @@
  * Server-authoritative Savvy credit wallet (discount credits + premium days).
  */
 
+const User = require('../models/User');
 const { debitSavvy } = require('./savvyBalanceService');
 const { SAVVY_POINTS_PER_DOLLAR, findStoreItem } = require('../config/savvyStoreItems');
+
+function scopedSpendKey(prefix, user, rawKey) {
+  const userId = String(user?._id || user?.id || '').trim();
+  const key = String(rawKey || '').trim();
+  if (!userId || !key) return '';
+  return `${prefix}:${userId}:${key}`.slice(0, 180);
+}
+
+async function persistCreditDelta(user, { creditCents = 0, premiumDays = 0 }) {
+  const cents = Math.max(0, Math.round(Number(creditCents) || 0));
+  const days = Math.max(0, Math.round(Number(premiumDays) || 0));
+  if (!cents && !days) return serializeCreditState(user);
+  const updated = await User.findOneAndUpdate(
+    { _id: user._id },
+    {
+      $inc: {
+        'savvyCredits.creditCents': cents,
+        'savvyCredits.premiumDays': days,
+      },
+    },
+    { new: true }
+  );
+  if (updated) {
+    user.savvyCredits = updated.savvyCredits;
+    user.savvyPoints = updated.savvyPoints;
+  }
+  return serializeCreditState(user);
+}
 
 function ensureSavvyCredits(user) {
   if (!user.savvyCredits || typeof user.savvyCredits !== 'object') {
@@ -53,7 +82,7 @@ async function convertSavvyToCredits(user, { points, idempotencyKey }) {
   const spend = await debitSavvy(user, {
     amount: pts,
     source: 'savvy_credit_convert',
-    idempotencyKey: `credit_convert:${key}`,
+    idempotencyKey: scopedSpendKey('credit_convert', user, key),
     meta: { creditCents: addedCents },
   });
 
@@ -65,16 +94,17 @@ async function convertSavvyToCredits(user, { points, idempotencyKey }) {
   }
 
   if (!spend.duplicate) {
-    const sc = ensureSavvyCredits(user);
-    sc.creditCents = Math.max(0, Math.round(Number(sc.creditCents) || 0)) + addedCents;
-    user.markModified('savvyCredits');
+    await persistCreditDelta(user, { creditCents: addedCents });
+  } else {
+    const fresh = await User.findById(user._id).lean();
+    if (fresh) user.savvyCredits = fresh.savvyCredits;
   }
 
   return {
     ok: true,
     duplicate: Boolean(spend.duplicate),
     pointsConverted: pts,
-    creditCentsAdded: addedCents,
+    creditCentsAdded: spend.duplicate ? 0 : addedCents,
     newBalance: spend.newBalance,
     creditState: serializeCreditState(user),
   };
@@ -110,7 +140,7 @@ async function redeemSavvyStoreItem(user, { itemId, idempotencyKey }) {
   const spend = await debitSavvy(user, {
     amount: item.costSavvy,
     source: 'savvy_store_redeem',
-    idempotencyKey: `store_redeem:${key}`,
+    idempotencyKey: scopedSpendKey('store_redeem', user, key),
     meta: { itemId: item.id, itemLabel: item.label },
   });
 
@@ -122,10 +152,13 @@ async function redeemSavvyStoreItem(user, { itemId, idempotencyKey }) {
   }
 
   if (!spend.duplicate) {
-    const sc = ensureSavvyCredits(user);
-    sc.creditCents = Math.max(0, Math.round(Number(sc.creditCents) || 0)) + (item.creditCents || 0);
-    sc.premiumDays = Math.max(0, Math.round(Number(sc.premiumDays) || 0)) + (item.premiumDays || 0);
-    user.markModified('savvyCredits');
+    await persistCreditDelta(user, {
+      creditCents: item.creditCents || 0,
+      premiumDays: item.premiumDays || 0,
+    });
+  } else {
+    const fresh = await User.findById(user._id).lean();
+    if (fresh) user.savvyCredits = fresh.savvyCredits;
   }
 
   return {

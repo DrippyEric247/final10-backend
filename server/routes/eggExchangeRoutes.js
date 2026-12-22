@@ -111,7 +111,11 @@ router.post('/exchange/admin/grant-savvy', auth, requireAdminAccess(), async (re
   try {
     const user = await User.findById(req.user.id);
     const amount = Number(req.body?.amount) || 20000;
-    const result = await adminGrantSavvyForExchange(user, amount, user);
+    const idempotencyKey = String(req.body?.idempotencyKey || '').trim();
+    if (!idempotencyKey) {
+      return res.status(400).json({ code: 'IDEMPOTENCY_REQUIRED', message: 'idempotencyKey is required' });
+    }
+    const result = await adminGrantSavvyForExchange(user, amount, user, idempotencyKey);
     res.json({ message: `Granted ${amount} Savvy.`, ...result });
   } catch (err) {
     console.error('[eggs/exchange/admin/grant-savvy]', err);
