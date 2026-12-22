@@ -34,7 +34,13 @@ async function walletReconciliation() {
   const lastLedgerMismatches = [];
 
   const issued = await SavvyTransaction.aggregate([
-    { $match: { status: 'completed', amount: { $gt: 0 } } },
+    {
+      $match: {
+        status: 'completed',
+        amount: { $gt: 0 },
+        source: { $nin: ['legacy_opening_backfill', 'legacy_opening_backfill_reverse'] },
+      },
+    },
     { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } },
   ]);
   const totalIssued = issued[0] ? issued[0].total : 0;

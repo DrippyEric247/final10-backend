@@ -5,7 +5,7 @@
  */
 const SavvyTransaction = require('../models/SavvyTransaction');
 const Alert = require('../models/Alert');
-const { classifyEarning } = require('../config/savvyEarningClass');
+const { classifyEarning, isReconciliationSource } = require('../config/savvyEarningClass');
 const {
   WINDOWS,
   LEGITIMATE_MAX_BY_WINDOW,
@@ -43,12 +43,17 @@ function summarizeAmounts(amounts) {
   };
 }
 
-async function creditsSince(since) {
-  return SavvyTransaction.find({
+function earningCreditQuery(extra = {}) {
+  return {
     status: 'completed',
     amount: { $gt: 0 },
-    createdAt: { $gte: since },
-  })
+    source: { $nin: ['legacy_opening_backfill', 'legacy_opening_backfill_reverse'] },
+    ...extra,
+  };
+}
+
+async function creditsSince(since) {
+  return SavvyTransaction.find(earningCreditQuery({ createdAt: { $gte: since } }))
     .select('userId amount source createdAt transactionId idempotencyKey')
     .sort({ createdAt: 1 })
     .lean();
@@ -247,7 +252,7 @@ async function currentWindowVelocity(now = new Date()) {
 }
 
 async function historicalWindowVelocity() {
-  const rows = await SavvyTransaction.find({ status: 'completed', amount: { $gt: 0 } })
+  const rows = await SavvyTransaction.find(earningCreditQuery())
     .select('userId amount source createdAt transactionId idempotencyKey')
     .sort({ createdAt: 1 })
     .lean();
@@ -396,12 +401,73 @@ function findingsForWindow({ windowKey, rows, now, historicalOrdinary, alertCoun
   return findings;
 }
 
+function ordinaryWithoutAlerts(rows) {
+  return rows
+    .filter((row) => classifyEarning(row.source, row.amount) === 'ordinary' && row.source !== 'alert_trigger')
+    .reduce((sum, row) => sum + row.amount, 0);
+}
+
+function unusualOrdinaryLine(ordinaryStats = {}) {
+  const p95 = Number(ordinaryStats.p95) || 0;
+  const median = Number(ordinaryStats.median) || 0;
+  if (p95 <= 0 && median <= 0) return 0;
+  return Math.max(p95, median * 3, 1);
+}
+
+function ordinaryCreditCount(rows) {
+  return rows.filter(
+    (row) => classifyEarning(row.source, row.amount) === 'ordinary' && row.source !== 'alert_trigger'
+  ).length;
+}
+
+function earlyWarningFindings(recentRows, ordinaryStatsByWindow = {}, now = new Date()) {
+  const findings = [];
+  const dailyStats = ordinaryStatsByWindow['24h'] || {};
+  const weekStats = ordinaryStatsByWindow['7d'] || {};
+  const dailyLine = unusualOrdinaryLine(dailyStats);
+  if (dailyLine <= 0) return findings;
+
+  const dayMs = 24 * 60 * 60 * 1000;
+  const unusualDays = [];
+  for (let day = 0; day < 7; day += 1) {
+    const end = now.getTime() - day * dayMs;
+    const start = end - dayMs;
+    const dayRows = recentRows.filter((row) => {
+      const ts = new Date(row.createdAt).getTime();
+      return ts > start && ts <= end;
+    });
+    const earned = ordinaryWithoutAlerts(dayRows);
+    const count = ordinaryCreditCount(dayRows);
+    if (earned > dailyLine && count >= 8) {
+      unusualDays.push({
+        dayOffset: day,
+        earned,
+        evidence: evidenceFromRows(
+          dayRows.filter((row) => classifyEarning(row.source, row.amount) === 'ordinary' && row.source !== 'alert_trigger'),
+          12
+        ),
+      });
+    }
+  }
+
+  const weekOrdinary = ordinaryWithoutAlerts(recentRows);
+  const weekLine = Math.max(Number(weekStats.p99) || 0, dailyLine);
+  const ordinarySoft = dynamicThresholds('7d', emptyClassSums(), weekStats).ordinarySoft;
+  if (unusualDays.length >= 3 && weekOrdinary > weekLine && weekOrdinary <= ordinarySoft) {
+    findings.push({
+      reason: 'ordinary_early_warning',
+      windowKey: '7d',
+      earned: weekOrdinary,
+      legitimateMax: weekLine,
+      evidence: unusualDays.flatMap((row) => row.evidence).slice(0, 20),
+      unusualDays: unusualDays.length,
+    });
+  }
+  return findings;
+}
+
 async function loadUserCredits(userId, since = null) {
-  const query = {
-    userId,
-    status: 'completed',
-    amount: { $gt: 0 },
-  };
+  const query = earningCreditQuery({ userId });
   if (since) query.createdAt = { $gte: since };
   return SavvyTransaction.find(query)
     .select('amount source createdAt transactionId idempotencyKey')
@@ -409,11 +475,24 @@ async function loadUserCredits(userId, since = null) {
     .lean();
 }
 
+let ordinaryStatsCache = { at: 0, value: null };
+
+async function cachedOrdinaryStats() {
+  if (ordinaryStatsCache.value && Date.now() - ordinaryStatsCache.at < 60 * 1000) {
+    return ordinaryStatsCache.value;
+  }
+  const historical = await historicalWindowVelocity();
+  const value = {};
+  for (const key of Object.keys(WINDOWS)) value[key] = historical[key].ordinary;
+  ordinaryStatsCache = { at: Date.now(), value };
+  return value;
+}
+
 async function evaluateAccountVelocity(userId, now = new Date(), historicalOrdinaryByWindow = null) {
   const findings = [];
   const alertCountOnAccount = await Alert.countDocuments({ user: userId });
   const recent = await loadUserCredits(userId, new Date(now.getTime() - WINDOWS['7d']));
-  const historicalOrdinary = historicalOrdinaryByWindow || {};
+  const historicalOrdinary = historicalOrdinaryByWindow || await cachedOrdinaryStats();
 
   for (const [windowKey, ms] of Object.entries(WINDOWS)) {
     const rows = recent.filter((row) => now.getTime() - new Date(row.createdAt).getTime() <= ms);
@@ -427,6 +506,7 @@ async function evaluateAccountVelocity(userId, now = new Date(), historicalOrdin
       })
     );
   }
+  findings.push(...earlyWarningFindings(recent, historicalOrdinary, now));
 
   const allRows = await loadUserCredits(userId);
   for (const [windowKey, ms] of Object.entries(WINDOWS)) {
@@ -500,6 +580,11 @@ function velocityPolicySummary() {
     championshipJackpotCeiling: CHAMPIONSHIP_JACKPOT_CEILING,
     perkBurst: PERK_BURST,
     prestigeAndSubscription: PRESTIGE_OR_SUBSCRIPTION_NOTE,
+    ordinaryEarlyWarning: {
+      unusualDaysRequired: 3,
+      ordinaryCreditsPerUnusualDay: 8,
+      belowOrdinarySoftMax: true,
+    },
     monitoringOnly: true,
   };
 }
@@ -514,4 +599,7 @@ module.exports = {
   summarizeAmounts,
   dynamicThresholds,
   classifyEarning,
+  earlyWarningFindings,
+  unusualOrdinaryLine,
+  isReconciliationSource,
 };

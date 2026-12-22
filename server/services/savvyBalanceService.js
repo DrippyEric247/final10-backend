@@ -8,6 +8,7 @@ const SavvyTransaction = require('../models/SavvyTransaction');
 const { auditRewardGrant } = require('./auditLogger');
 const { shouldEmitBattlePassProgress } = require('../config/battlePassTrust');
 const { resolveSavvyBalance } = require('../lib/dataAuthority');
+const { isReconciliationSource } = require('../config/savvyEarningClass');
 
 /** Legacy mirror — opt-in only; canonical balance is User.savvyPoints. */
 const MIRROR_POINTS_BALANCE = process.env.SAVVY_MIRROR_POINTS_BALANCE === '1';
@@ -83,6 +84,11 @@ async function adjustSavvyBalance(userOrId, {
   }
   if (!source || typeof source !== 'string') {
     throw new Error('adjustSavvyBalance requires source');
+  }
+  if (isReconciliationSource(source)) {
+    const err = new Error('Ledger reconciliation cannot credit or debit customer balances.');
+    err.code = 'RECONCILIATION_LEDGER_ONLY';
+    throw err;
   }
 
   if (amt === 0) {

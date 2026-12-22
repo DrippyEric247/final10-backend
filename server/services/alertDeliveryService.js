@@ -23,6 +23,42 @@ function savvyIdempotencyKey(alertId, auctionId) {
   return `alert_trigger:${String(alertId)}:${String(auctionId)}`;
 }
 
+function listingSavvyIdempotencyKey(userId, auction) {
+  const platform = String(auction?.source?.platform || 'unknown').toLowerCase();
+  const externalId = String(auction?.source?.externalId || auction?._id || '').trim();
+  return `alert_trigger:listing:${String(userId)}:${platform}:${externalId}`;
+}
+
+async function findExistingListingSavvyGrant(userId, auction, alertId) {
+  const SavvyTransaction = require('../models/SavvyTransaction');
+  const Auction = require('../models/Auction');
+  const listingKey = listingSavvyIdempotencyKey(userId, auction);
+  const legacyKey = savvyIdempotencyKey(alertId, auction._id);
+  const relatedIds = new Set([String(auction._id)]);
+  if (auction?.source?.platform && auction?.source?.externalId) {
+    const siblings = await Auction.find({
+      'source.platform': auction.source.platform,
+      'source.externalId': auction.source.externalId,
+    })
+      .select('_id')
+      .lean();
+    for (const row of siblings) relatedIds.add(String(row._id));
+  }
+  const listingOr = [
+    { idempotencyKey: { $in: [listingKey, legacyKey] } },
+    { 'meta.relatedId': { $in: [...relatedIds] } },
+  ];
+  if (auction?.source?.externalId) {
+    listingOr.push({ 'meta.listingExternalId': String(auction.source.externalId) });
+  }
+  return SavvyTransaction.findOne({
+    userId,
+    status: 'completed',
+    source: 'alert_trigger',
+    $or: listingOr,
+  }).lean();
+}
+
 /**
  * Deliver an alert match with independent idempotency for in-app, email, and Savvy.
  */
@@ -232,15 +268,25 @@ async function deliverAlertMatch(userId, auction, alert, matchSubdocId = null) {
     try {
       const alertUser = await User.findById(userId);
       if (alertUser) {
-        const result = await grantSavvyReward(alertUser, {
-          rewardType: 'alert_trigger',
-          amount: 5,
-          baseAmount: 5,
-          idempotencyKey: savvyIdempotencyKey(alert._id, auction._id),
-          note: `Alert "${alert.name}" found a match!`,
-          meta: { relatedId: String(auction._id), relatedType: 'Auction', alertId: String(alert._id) },
-        });
-        if (result?.granted !== false) {
+        const listingKey = listingSavvyIdempotencyKey(userId, auction);
+        const existingListingGrant = await findExistingListingSavvyGrant(userId, auction, alert._id);
+        const result = existingListingGrant
+          ? { granted: false, duplicate: true }
+          : await grantSavvyReward(alertUser, {
+            rewardType: 'alert_trigger',
+            amount: 5,
+            baseAmount: 5,
+            idempotencyKey: listingKey,
+            note: `Alert "${alert.name}" found a match!`,
+            meta: {
+              relatedId: String(auction._id),
+              relatedType: 'Auction',
+              alertId: String(alert._id),
+              listingExternalId: auction?.source?.externalId || null,
+              listingPlatform: auction?.source?.platform || null,
+            },
+          });
+        if (result?.granted !== false || result?.duplicate) {
           const savvyMark = await Alert.updateOne(
             {
               ...matchFilter,
@@ -299,4 +345,6 @@ module.exports = {
   isAlertEmailDefaultEnabled,
   deliveryKey,
   savvyIdempotencyKey,
+  listingSavvyIdempotencyKey,
+  findExistingListingSavvyGrant,
 };

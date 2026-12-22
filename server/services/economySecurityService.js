@@ -16,6 +16,7 @@ const {
 const { SOURCE_SINGLE_TX_CEILING } = require('../config/savvyEarningsVelocityConfig');
 const { buildReconciliationPlan } = require('./savvyReconciliationPlanService');
 const { estimateCashbackExposure } = require('./savvyCashbackExposureService');
+const { verifyJackpotEligibility } = require('./savvyJackpotEligibilityService');
 
 function fingerprint(parts) {
   return parts.map((part) => String(part == null ? '' : part)).join(':');
@@ -51,7 +52,14 @@ async function flagFindings(userId, findings) {
       userId,
       reason: finding.reason || 'velocity_exceeded',
       windowKey: finding.windowKey,
-      severity: finding.reason === 'alert_reward_farming' || finding.reason === 'jackpot_duplication' ? 'review' : 'watch',
+      severity:
+        finding.reason === 'alert_reward_farming' ||
+        finding.reason === 'jackpot_duplication' ||
+        finding.reason === 'jackpot_eligibility_exceeded' ||
+        finding.reason === 'jackpot_eligibility_unverified' ||
+        finding.reason === 'jackpot_event_id_invalid'
+          ? 'review'
+          : 'watch',
       earned: finding.earned,
       legitimateMax: finding.legitimateMax,
       evidence: finding.evidence || [],
@@ -69,7 +77,8 @@ async function flagFindings(userId, findings) {
 
 async function evaluateAndFlagAccount(userId, { trigger = 'credit' } = {}) {
   const findings = await evaluateAccountVelocity(userId);
-  const created = await flagFindings(userId, findings);
+  const jackpotFindings = await verifyJackpotEligibility({ userId });
+  const created = await flagFindings(userId, [...findings, ...jackpotFindings]);
   if (created.length) {
     await EconomySecurityMonitorState.findOneAndUpdate(
       { key: 'default' },
@@ -128,9 +137,16 @@ async function scanMonitoringFlags({ trigger = 'admin' } = {}) {
     created.push(...flagged);
   }
 
+  const jackpotFindings = await verifyJackpotEligibility();
+  for (const finding of jackpotFindings) {
+    const flagged = await flagFindings(finding.userId, [finding]);
+    created.push(...flagged);
+  }
+
   const oversized = await SavvyTransaction.find({
     status: 'completed',
     amount: { $gt: 0 },
+    source: { $nin: ['legacy_opening_backfill', 'legacy_opening_backfill_reverse'] },
   })
     .select('userId amount source transactionId createdAt')
     .lean();

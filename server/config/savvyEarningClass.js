@@ -25,6 +25,14 @@ const EXCEPTIONAL_SOURCES = new Set([
 ]);
 
 const PERK_JACKPOT_AMOUNT = 500;
+const RECONCILIATION_SOURCES = new Set([
+  'legacy_opening_backfill',
+  'legacy_opening_backfill_reverse',
+]);
+
+function isReconciliationSource(source) {
+  return RECONCILIATION_SOURCES.has(String(source || '').trim().toLowerCase());
+}
 
 function classifyEarning(source, amount) {
   const key = String(source || '').trim().toLowerCase();
@@ -46,6 +54,8 @@ module.exports = {
   ADMIN_SOURCES,
   EXCEPTIONAL_SOURCES,
   PERK_JACKPOT_AMOUNT,
+  RECONCILIATION_SOURCES,
   classifyEarning,
   isVerifiedJackpot,
+  isReconciliationSource,
 };

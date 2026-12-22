@@ -12,12 +12,16 @@ const { walletReconciliation } = require('./economySecurityReconciliation');
 const APPLY_ENV = 'SAVVY_LEDGER_RECONCILE_APPLY';
 const APPLY_CONFIRM = 'FOUNDER_APPROVED_LEDGER_RECONCILE';
 
-function gapBackfillKey(userId, gap) {
-  return `legacy_gap_backfill:${userId}:${gap}`;
+function gapBackfillKey(userId) {
+  return `legacy_gap_backfill:${userId}`;
 }
 
-function gapReverseKey(userId, gap) {
-  return `legacy_gap_backfill_reverse:${userId}:${gap}`;
+function gapReverseKey(userId) {
+  return `legacy_gap_backfill_reverse:${userId}`;
+}
+
+function legacyGapBackfillKey(userId, gap) {
+  return `legacy_gap_backfill:${userId}:${gap}`;
 }
 
 function mirrorSyncKey(userId, canonical) {
@@ -41,8 +45,10 @@ async function buildReconciliationPlan() {
       userId: gap.userId,
       amount: gap.gap,
       source: 'legacy_opening_backfill',
-      idempotencyKey: gapBackfillKey(gap.userId, gap.gap),
-      reverseIdempotencyKey: gapReverseKey(gap.userId, gap.gap),
+      idempotencyKey: gapBackfillKey(gap.userId),
+      reverseIdempotencyKey: gapReverseKey(gap.userId),
+      countsAsNewlyEarned: false,
+      triggersRewards: false,
       createdAt: first ? new Date(new Date(first.createdAt).getTime() - 1) : gap.createdAt,
       openingBalance: gap.openingBalance,
       currentBalance: gap.savvyPoints,
@@ -130,13 +136,34 @@ async function applyReconciliationPlan({ confirm } = {}) {
     };
   }
 
+  const existingJournal = await EconomySecurityReconcileJournal.findOne({ key: 'legacy_gap_and_mirror' }).lean();
+  if (existingJournal?.status === 'applied') {
+    return {
+      applied: true,
+      alreadyApplied: true,
+      dryRun: false,
+      balancesModified: false,
+      canonicalBalancesPreserved: true,
+      ledgerActions: existingJournal.ledgerActions?.length || 0,
+      mirrorActions: existingJournal.mirrorActions?.length || 0,
+    };
+  }
+
   const plan = await buildReconciliationPlan();
-  const before = await User.find({ _id: { $in: plan.ledgerActions.map((row) => row.userId) } })
-    .select('savvyPoints')
+  const beforeUsers = await User.find({
+    _id: { $in: [...plan.ledgerActions, ...plan.mirrorActions].map((row) => row.userId) },
+  })
+    .select('savvyPoints lifetimePointsEarned')
     .lean();
-  const beforeById = new Map(before.map((row) => [String(row._id), row.savvyPoints]));
+  const beforeById = new Map(beforeUsers.map((row) => [String(row._id), row]));
 
   for (const action of plan.ledgerActions) {
+    const existingCompleted = await SavvyTransaction.findOne({
+      userId: action.userId,
+      source: 'legacy_opening_backfill',
+      status: 'completed',
+    }).lean();
+    if (existingCompleted) continue;
     await insertLedgerOnly({
       userId: action.userId,
       source: action.source,
@@ -154,21 +181,20 @@ async function applyReconciliationPlan({ confirm } = {}) {
   }
 
   const after = await User.find({ _id: { $in: [...beforeById.keys()] } })
-    .select('savvyPoints')
+    .select('savvyPoints lifetimePointsEarned')
     .lean();
   for (const row of after) {
-    if (Math.round(Number(row.savvyPoints) || 0) !== Math.round(Number(beforeById.get(String(row._id))) || 0)) {
+    const before = beforeById.get(String(row._id)) || {};
+    if (Math.round(Number(row.savvyPoints) || 0) !== Math.round(Number(before.savvyPoints) || 0)) {
       throw new Error('Reconciliation refused to continue because a canonical balance changed.');
+    }
+    if (Math.round(Number(row.lifetimePointsEarned) || 0) !== Math.round(Number(before.lifetimePointsEarned) || 0)) {
+      throw new Error('Reconciliation refused to continue because lifetime earned changed.');
     }
   }
 
-  const existingJournal = await EconomySecurityReconcileJournal.findOne({ key: 'legacy_gap_and_mirror' }).lean();
-  const journalLedger = (existingJournal?.status === 'applied' && existingJournal.ledgerActions?.length)
-    ? existingJournal.ledgerActions
-    : plan.ledgerActions;
-  const journalMirrors = (existingJournal?.status === 'applied' && existingJournal.mirrorActions?.length)
-    ? existingJournal.mirrorActions
-    : plan.mirrorActions;
+  const journalLedger = plan.ledgerActions;
+  const journalMirrors = plan.mirrorActions;
   await EconomySecurityReconcileJournal.findOneAndUpdate(
     { key: 'legacy_gap_and_mirror' },
     {
@@ -205,6 +231,11 @@ async function reverseReconciliationPlan({ confirm } = {}) {
   const journal = await EconomySecurityReconcileJournal.findOne({ key: 'legacy_gap_and_mirror' }).lean();
   const ledgerActions = journal?.ledgerActions || [];
   const mirrorActions = journal?.mirrorActions || [];
+  const reverseIds = [...ledgerActions, ...mirrorActions].map((row) => row.userId);
+  const beforeReverse = await User.find({ _id: { $in: reverseIds } })
+    .select('savvyPoints lifetimePointsEarned')
+    .lean();
+  const beforeReverseById = new Map(beforeReverse.map((row) => [String(row._id), row]));
   for (const action of ledgerActions) {
     const original = await SavvyTransaction.findOne({ idempotencyKey: action.idempotencyKey }).lean();
     if (!original) continue;
@@ -222,6 +253,18 @@ async function reverseReconciliationPlan({ confirm } = {}) {
   }
   for (const action of mirrorActions) {
     await User.updateOne({ _id: action.userId }, { $set: { pointsBalance: action.previousMirror } });
+  }
+  const afterReverse = await User.find({ _id: { $in: [...beforeReverseById.keys()] } })
+    .select('savvyPoints lifetimePointsEarned')
+    .lean();
+  for (const row of afterReverse) {
+    const before = beforeReverseById.get(String(row._id)) || {};
+    if (Math.round(Number(row.savvyPoints) || 0) !== Math.round(Number(before.savvyPoints) || 0)) {
+      throw new Error('Reconciliation reverse refused to continue because a canonical balance changed.');
+    }
+    if (Math.round(Number(row.lifetimePointsEarned) || 0) !== Math.round(Number(before.lifetimePointsEarned) || 0)) {
+      throw new Error('Reconciliation reverse refused to continue because lifetime earned changed.');
+    }
   }
   if (journal) {
     await EconomySecurityReconcileJournal.updateOne(

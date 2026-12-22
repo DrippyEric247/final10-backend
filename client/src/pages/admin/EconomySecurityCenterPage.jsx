@@ -67,6 +67,9 @@ export default function EconomySecurityCenterPage() {
         Monitoring only. This page flags accounts for review with transaction evidence.
         It does not ban users, confiscate points, or change balances. Cashback and StockX stay disabled.
         Automatic flagging runs in the background and does not require a manual scan.
+        Early-warning watches repeated unusual ordinary earnings below the soft maximum.
+        Jackpot credits are checked against original award eligibility and unique event IDs.
+        Reconciliation backfill is ledger-only and never counts as newly earned Savvy.
       </p>
       <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
         <button type="button" disabled={Boolean(busy)} onClick={load}>Refresh</button>
