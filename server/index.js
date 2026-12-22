@@ -29,6 +29,8 @@ console.log(`[startup] boot phase=env_validation NODE_ENV=${process.env.NODE_ENV
 validateCoreEnv();
 const { logBestBuyStartupConfig } = require('./config/bestBuyConfig');
 logBestBuyStartupConfig();
+const { logStockXStartupConfig } = require('./config/stockxConfig');
+logStockXStartupConfig();
 
 const express = require('express');
 const { requestTelemetry } = require('./middleware/requestTelemetry');
@@ -341,6 +343,7 @@ app.use('/api/build-wars', buildWarsRoutes);
 app.use("/api/ebay", ebayRoutes);
 app.use('/api/ebay-auth', ebayAuthRoutes);
 app.use('/api/best-buy-integration', require('./routes/bestBuyIntegrationRoutes'));
+app.use('/api/stockx', require('./routes/stockxRoutes'));
 app.use('/api/mcp', mcpRoutes);
 app.use('/api/promo-codes', promoCodeRoutes);
 app.use('/api/easter-eggs', easterEggRoutes);

@@ -990,6 +990,26 @@ export async function scanEconomySecurityFlags() {
   return data;
 }
 
+export async function fetchStockXFounderStatus() {
+  const { data } = await api.get('/stockx/status');
+  return data;
+}
+
+export async function startStockXFounderOauth() {
+  const { data } = await api.get('/stockx/oauth/start', { params: { format: 'json' } });
+  return data;
+}
+
+export async function runStockXFounderAudit() {
+  const { data } = await api.post('/stockx/audit');
+  return data;
+}
+
+export async function disconnectStockXFounder() {
+  const { data } = await api.post('/stockx/oauth/disconnect');
+  return data;
+}
+
 export async function sendEarlyMonthlyReportTest() {
   const { data } = await api.post("/email/test/monthly-report-early");
   return data;

@@ -6,6 +6,7 @@ const { isSavvyCoreEnabled, isSavvyCoreExternalWritesEnabled } = require('./savv
 const { isSavvyCoreProofEnabled } = require('./savvyCoreProofConfig');
 const { isSavvyMarketDiscoveryEnabled } = require('./savvyMarketDiscoveryConfig');
 const { savvyCashbackPublicConfig } = require('./savvyCashbackConfig');
+const { getStockXPublicConfig } = require('./stockxConfig');
 
 function getPublicConfig() {
   return {
@@ -25,6 +26,7 @@ function getPublicConfig() {
     savvyCoreProofEnabled: isSavvyCoreProofEnabled(),
     savvyMarketDiscoveryEnabled: isSavvyMarketDiscoveryEnabled(),
     ...savvyCashbackPublicConfig(),
+    ...getStockXPublicConfig(),
     version: 'v1',
   };
 }
