@@ -134,6 +134,7 @@ function WalletBody({
   band,
   pct,
   displaySavvy,
+  lifetimeEarned,
   multLabel,
   multFlash,
   streak,
@@ -372,8 +373,8 @@ function WalletBody({
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.08 }}
                 >
-                  <span className="savvy-wallet-stat-k">Session wallet awards</span>
-                  <span className="savvy-wallet-stat-v">{formatSavvy(wallet.lifetimeClientAwarded || 0)}</span>
+                  <span className="savvy-wallet-stat-k">Lifetime earned</span>
+                  <span className="savvy-wallet-stat-v">{formatSavvy(lifetimeEarned || 0)}</span>
                 </motion.div>
                 <motion.div
                   className="savvy-wallet-stat"
@@ -419,6 +420,7 @@ function SavvyWallet({ preferenceKey }) {
     streak,
     recentFeed,
     savvyPoints: canonicalSavvy,
+    lifetimeEarned,
   } = useSavvyPoints();
   const isMobile = useMediaQuery(MOBILE_MQ);
   const rootRef = useRef(null);
@@ -555,6 +557,7 @@ function SavvyWallet({ preferenceKey }) {
     band,
     pct,
     displaySavvy,
+    lifetimeEarned,
     multLabel,
     multFlash,
     streak,
@@ -823,8 +826,8 @@ function SavvyWallet({ preferenceKey }) {
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.04 }}
                 >
-                  <span className="savvy-wallet-stat-k">Session wallet awards</span>
-                  <span className="savvy-wallet-stat-v">{formatSavvy(wallet.lifetimeClientAwarded || 0)}</span>
+                  <span className="savvy-wallet-stat-k">Lifetime earned</span>
+                  <span className="savvy-wallet-stat-v">{formatSavvy(lifetimeEarned || 0)}</span>
                 </motion.div>
                 <div className="savvy-wallet-stat">
                   <span className="savvy-wallet-stat-k">Total saved (est.)</span>

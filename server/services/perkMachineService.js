@@ -86,6 +86,7 @@ const {
   enrichGrantError,
   resolveGrantHandler,
 } = require('./perkMachineRewardGrant');
+const User = require('../models/User');
 
 function sanitizePerkMachineDate(value) {
   if (value == null || value === '') return null;
@@ -202,7 +203,7 @@ function sanitizePerkMachineDocDates(pm) {
   }
 }
 
-/** Final normalization immediately before user.save() on spin completion. */
+/** Final normalization immediately before perk state persist. */
 function sanitizePerkMachineForPersist(user) {
   const pm = ensurePerkMachineDoc(user);
   if (!Array.isArray(pm.spinHistory)) pm.spinHistory = [];
@@ -212,6 +213,32 @@ function sanitizePerkMachineForPersist(user) {
   }
   user.markModified('perkMachine');
   return pm;
+}
+
+/**
+ * Persist Perk Machine state without writing wallet fields.
+ * A full user.save() after credit/debit can clobber a concurrent Savvy grant.
+ */
+async function persistPerkMachineState(user) {
+  if (!user || !user._id) return user;
+  sanitizePerkMachineForPersist(user);
+  const $set = { perkMachine: user.perkMachine };
+  if (user.dailyStreak != null) $set.dailyStreak = user.dailyStreak;
+  if (user.powerMultiplierBonus != null) $set.powerMultiplierBonus = user.powerMultiplierBonus;
+  if (user.savvyEarningBoosts != null) $set.savvyEarningBoosts = user.savvyEarningBoosts;
+  if (user.eventInventory != null) $set.eventInventory = user.eventInventory;
+  if (user.timedEventTokens != null) $set.timedEventTokens = user.timedEventTokens;
+  if (user.personalEvents != null) $set.personalEvents = user.personalEvents;
+  await User.updateOne({ _id: user._id }, { $set });
+  const fresh = await User.findById(user._id)
+    .select('savvyPoints pointsBalance lifetimePointsEarned')
+    .lean();
+  if (fresh) {
+    user.savvyPoints = Math.round(Number(fresh.savvyPoints) || 0);
+    user.pointsBalance = Math.round(Number(fresh.pointsBalance) || 0);
+    user.lifetimePointsEarned = Math.round(Number(fresh.lifetimePointsEarned) || 0);
+  }
+  return user;
 }
 
 function ensurePerkMachineDoc(user) {
@@ -377,7 +404,7 @@ async function getPerkMachineStatusWithEvents(user) {
   const heatReset = maybeResetSpinHeat(user);
   if (heatReset) {
     user.markModified('perkMachine');
-    await user.save();
+    await persistPerkMachineState(user);
   }
 
   const status = getPerkMachineStatus(user);
@@ -431,7 +458,7 @@ async function getPerkMachineStatusWithEvents(user) {
   const nukeExpired = maybeExpireNukeEvent(user);
   if (nukeExpired) {
     user.markModified('perkMachine');
-    await user.save();
+    await persistPerkMachineState(user);
   }
   status.nuke = formatNukeForClient(user);
   if (nukeExpired) {
@@ -550,7 +577,7 @@ async function rollbackFailedSpinEntitlements(user, rollback = {}) {
     pm.nextSpinGuaranteedMultiplier = rollback.guaranteedMultiplier;
   }
   user.markModified('perkMachine');
-  await user.save().catch(() => {});
+  await persistPerkMachineState(user).catch(() => {});
 }
 
 async function rollbackFailedFreeSpinClaim(user, rollback = {}) {
@@ -564,7 +591,7 @@ async function rollbackFailedFreeSpinClaim(user, rollback = {}) {
     pm.lastFreeSpinDay = rollback.previousLastFreeSpinDay ?? null;
   }
   user.markModified('perkMachine');
-  await user.save().catch(() => {});
+  await persistPerkMachineState(user).catch(() => {});
 }
 
 async function refundFailedSpinSavvy(user, { spinId, amount, spendSource }) {
@@ -1060,7 +1087,7 @@ async function spinPerkMachine(user, options = {}) {
       async () => {
         sanitizePerkMachineForPersist(user);
         await trace.validateUserDoc(user, 'USER');
-        await user.save();
+        await persistPerkMachineState(user);
         return {
           heatTierIndex: user.perkMachine?.spinHeatTierIndex,
           balanceAfter: Math.round(Number(user.savvyPoints) || 0),
@@ -1311,7 +1338,7 @@ async function hatchEgg(user, options = {}) {
     // Refund the egg so a failed grant never consumes it.
     pm.eggInventory[eggTier] = owned;
     user.markModified('perkMachine');
-    await user.save().catch(() => {});
+    await persistPerkMachineState(user).catch(() => {});
     // eslint-disable-next-line no-console
     console.error('[EGG_REWARD_FAILED]', error);
     throw error;
@@ -1345,7 +1372,7 @@ async function hatchEgg(user, options = {}) {
   }
 
   user.markModified('perkMachine');
-  await user.save();
+  await persistPerkMachineState(user);
 
   return {
     hatchId,
@@ -1405,7 +1432,7 @@ async function useBattlePassTierSkip(user) {
 
   pm.tokens.battlePassTierSkip = have - 1;
   user.markModified('perkMachine');
-  await user.save();
+  await persistPerkMachineState(user);
 
   return {
     skipped: true,
@@ -1428,5 +1455,6 @@ module.exports = {
   serializeEggInventory,
   serializeHistory,
   applyReward,
+  persistPerkMachineState,
   isFreePerkSpinHourActive,
 };

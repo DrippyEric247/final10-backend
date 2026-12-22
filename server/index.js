@@ -405,6 +405,7 @@ app.use('/api/soundtracks', require('./routes/soundtrackRoutes'));
 app.use('/api/cosmetics', cosmeticRoutes);
 app.use('/api/camo-locker', require('./routes/camoLockerRoutes'));
 app.use('/api/admin/nuke-monitor', require('./routes/nukeMonitorRoutes'));
+app.use('/api/admin/economy-security', require('./routes/economySecurityRoutes'));
 app.use('/api/entitlements', entitlementRoutes);
 app.use('/api/best-moves', require('./routes/bestMoveRoutes'));
 app.use('/api/listings', require('./routes/listingRankingRoutes'));

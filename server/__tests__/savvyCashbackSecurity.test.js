@@ -62,8 +62,8 @@ describe('Savvy Cashback security foundation', () => {
     expect(passesAntiAbuse(track, new Date(), 'api').ok).toBe(true);
   });
 
-  test('canonical balance reader still treats a negative wallet as missing', () => {
-    expect(resolveSavvyBalance({ savvyPoints: -12, pointsBalance: 40 })).toBe(40);
+  test('canonical balance reader does not hide a negative wallet behind the mirror', () => {
+    expect(resolveSavvyBalance({ savvyPoints: -12, pointsBalance: 40 })).toBe(-12);
   });
 });
 
@@ -78,12 +78,14 @@ describeReal('Savvy Cashback ledger guards', () => {
       username: `cash_a_${suffix}`,
       email: `cash_a_${suffix}@test.local`,
       password: 'testpass123456',
+      referralCode: `cash_a_${suffix}`,
       savvyPoints: 500,
     });
     userB = await User.create({
       username: `cash_b_${suffix}`,
       email: `cash_b_${suffix}@test.local`,
       password: 'testpass123456',
+      referralCode: `cash_b_${suffix}`,
       savvyPoints: 500,
     });
   }, 30000);

@@ -980,6 +980,16 @@ export async function adminBattlePassForceClaim(level) {
 }
 
 /** POST /api/email/test/monthly-report-early — admin-only early Monthly Scout Report. */
+export async function fetchEconomySecuritySummary() {
+  const { data } = await api.get('/admin/economy-security/summary');
+  return data;
+}
+
+export async function scanEconomySecurityFlags() {
+  const { data } = await api.post('/admin/economy-security/scan');
+  return data;
+}
+
 export async function sendEarlyMonthlyReportTest() {
   const { data } = await api.post("/email/test/monthly-report-early");
   return data;

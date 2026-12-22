@@ -5,7 +5,7 @@
 
 function resolveSavvyBalance(user) {
   const canonical = Math.round(Number(user?.savvyPoints));
-  if (Number.isFinite(canonical) && canonical >= 0) return canonical;
+  if (Number.isFinite(canonical)) return canonical;
 
   const mirror = Math.round(Number(user?.pointsBalance));
   if (Number.isFinite(mirror) && mirror >= 0) return mirror;

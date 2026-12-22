@@ -82,6 +82,7 @@ import OwnerControlPanel from "./pages/OwnerControlPanel"; // superadmin only
 import AdminHub from "./pages/AdminHub";
 import BestBuyIntegrationPage from "./pages/admin/BestBuyIntegrationPage";
 import MarketDiscoveryAdminPage from "./pages/admin/MarketDiscoveryAdminPage";
+import EconomySecurityCenterPage from "./pages/admin/EconomySecurityCenterPage";
 import ProductionReadinessPage from "./pages/ProductionReadinessPage"; // internal planning
 import LaunchKPIDashboard from "./pages/LaunchKPIDashboard"; // internal KPI dashboard
 import GrowthLeversDashboard from "./pages/GrowthLeversDashboard"; // internal growth lever system
@@ -759,6 +760,14 @@ export default function App() {
           element={
             <InternalRoute allowedRoles={["admin", "superadmin", "owner"]}>
               <AdminNukeMonitor />
+            </InternalRoute>
+          }
+        />
+        <Route
+          path="/admin/economy-security"
+          element={
+            <InternalRoute allowedRoles={["admin", "superadmin", "owner"]}>
+              <EconomySecurityCenterPage />
             </InternalRoute>
           }
         />

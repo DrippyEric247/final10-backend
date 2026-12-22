@@ -27,6 +27,7 @@ jest.mock("../../../store/savvyStore", () => ({
     streak: 3,
     recentFeed: [],
     savvyPoints: mockBalance,
+    lifetimeEarned: mockBalance,
   }),
 }));
 jest.mock("../../../hooks/useMediaQuery", () => ({ useMediaQuery: () => mockMobile }));

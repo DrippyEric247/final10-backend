@@ -3,6 +3,7 @@
  */
 const User = require('../../models/User');
 const { resolveSavvyBalance } = require('../../lib/dataAuthority/savvyBalance');
+const { assertExternalEarnAmount } = require('../../config/savvyCoreEarnCatalog');
 const {
   assertAppPermission,
   buildCoreMeta,
@@ -60,18 +61,22 @@ async function earnSavvy({
   const appId = validateAppId(sourceApp);
   assertAppPermission(appId, SAVVY_PERMISSIONS.WALLET_EARN);
 
-  const savvyAmount = Math.round(Number(amount) || 0);
-  if (savvyAmount <= 0) {
-    throw new SavvyCoreWalletError(400, 'INVALID_AMOUNT', 'Earn amount must be positive.');
+  if (!idempotencyKey || typeof idempotencyKey !== 'string' || !idempotencyKey.trim()) {
+    throw new SavvyCoreWalletError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Savvy Core earn requires an idempotency key.');
   }
-  if (savvyAmount > 100000) {
-    throw new SavvyCoreWalletError(400, 'AMOUNT_CAP', 'Earn amount exceeds safety cap.');
+
+  let catalog;
+  try {
+    catalog = assertExternalEarnAmount(amount, reason);
+  } catch (err) {
+    throw new SavvyCoreWalletError(err.status || 400, err.code || 'AMOUNT_CAP', err.message, err.details || {});
   }
+  const savvyAmount = catalog.amount;
 
   const user = await User.findById(userId);
   if (!user) throw new SavvyCoreWalletError(404, 'USER_NOT_FOUND', 'User not found.');
 
-  const key = idempotencyKey || buildIdempotencyKey(appId, 'wallet', userId, 'earn', reason);
+  const key = String(idempotencyKey).trim();
   const meta = buildCoreMeta({
     sourceApp: appId,
     originApp: originApp || appId,

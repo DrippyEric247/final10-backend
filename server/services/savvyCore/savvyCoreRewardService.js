@@ -53,6 +53,10 @@ async function grantReward({
     throw new SavvyCoreRewardError(400, 'INVALID_REWARD_TYPE', `Unsupported reward type: ${rewardType}`);
   }
 
+  if (family === 'SAVVY' && (!idempotencyKey || typeof idempotencyKey !== 'string' || !idempotencyKey.trim())) {
+    throw new SavvyCoreRewardError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Savvy Core reward grants require an idempotency key.');
+  }
+
   const key = idempotencyKey || buildIdempotencyKey(
     sourceApp,
     'reward',

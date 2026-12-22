@@ -105,7 +105,7 @@ function rarityFromAmount(amount) {
 }
 
 /**
- * Award Savvy (client UX). Does not replace server grants — call after API success when applicable.
+ * Client award visuals only. This cannot mint canonical Savvy or persist a session wallet balance.
  * @param {keyof typeof POINT_ACTION_DEFAULTS|string} type
  * @param {number} [amount]
  * @param {SavvyRarity} [rarity]
@@ -119,53 +119,8 @@ export function awardPoints(type, amount, rarity, origin) {
     rar = rarityFromAmount(amt);
   }
 
-  let wallet = loadWallet();
-  wallet = bumpStreak(wallet, type);
-  wallet.lifetimeClientAwarded += amt;
-
-  const dk = todayKey();
-  if (wallet.biggestTodayKey !== dk) {
-    wallet.biggestTodayKey = dk;
-    wallet.biggestTodayAmount = amt;
-  } else if (amt > wallet.biggestTodayAmount) {
-    wallet.biggestTodayAmount = amt;
-  }
-
-  wallet.totalSavedEstimate += Math.round(amt * 1.8);
-  wallet.projectedMonthlySavings = Math.round(wallet.totalSavedEstimate * 0.12 + wallet.lifetimeClientAwarded * 0.04);
-
-  const entry = {
-    id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    type: String(type),
-    amount: amt,
-    rarity: rar,
-    ts: Date.now(),
-  };
-  wallet.recent = [entry, ...(wallet.recent || [])].slice(0, 20);
-
-  saveWallet(wallet);
-
-  const ox = origin?.x;
-  const oy = origin?.y;
-  try {
-    window.dispatchEvent(
-      new CustomEvent(WALLET_AWARD_EVENT, {
-        detail: {
-          type: String(type),
-          amount: amt,
-          rarity: rar,
-          origin:
-            ox != null && oy != null && Number.isFinite(ox) && Number.isFinite(oy)
-              ? { x: ox, y: oy }
-              : null,
-          walletSnapshot: wallet,
-          mirrorOnly: false,
-        },
-      })
-    );
-  } catch {
-    /* ignore */
-  }
+  notifyWalletFromLegacyReward({ amount: amt, source: type, origin });
+  return { awarded: 0, visualOnly: true, amount: amt, rarity: rar };
 }
 
 /** Bridge legacy PointsRewardProvider → wallet visuals (no extra persistence). */

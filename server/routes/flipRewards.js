@@ -5,10 +5,8 @@ const User = require('../models/User');
 const FlipTrackedListing = require('../models/FlipTrackedListing');
 const SavvyFlipRewardLog = require('../models/SavvyFlipRewardLog');
 const { getEntitlementByUserId } = require('../services/premiumEntitlementService');
-const { creditSavvy } = require('../services/savvyBalanceService');
 const {
   computeListingBonusAfterFlipScore,
-  applyDailyCap,
   EARLY_CANCEL_WINDOW_MS,
 } = require('../services/flipRewardsService');
 
@@ -27,59 +25,6 @@ async function isPremiumUser(userId) {
   if (!ent) return false;
   const s = String(ent.premiumStatus || '').toLowerCase();
   return s === 'active' || s === 'trialing';
-}
-
-async function creditSavvyWithCap(
-  userDoc,
-  points,
-  premium,
-  idempotencyKey,
-  source,
-  refId,
-  breakdown,
-  flipScoreAtCompletion = null
-) {
-  const { award, capped } = applyDailyCap(userDoc, points, premium);
-  if (award <= 0) {
-    return { awarded: 0, capped, ledgerWritten: false };
-  }
-
-  const credit = await creditSavvy(userDoc, {
-    amount: award,
-    source,
-    idempotencyKey,
-    meta: { refId, breakdown, capped, flipScoreAtCompletion },
-  });
-
-  if (credit.duplicate) {
-    return { awarded: 0, capped, ledgerWritten: true, duplicate: true };
-  }
-
-  const fresh = await User.findById(userDoc._id);
-  if (fresh) {
-    fresh.flipRewardsDay = userDoc.flipRewardsDay;
-    fresh.flipRewardsPointsToday = userDoc.flipRewardsPointsToday;
-    await fresh.save();
-    if (typeof fresh.bumpWeeklyStat === 'function') {
-      await fresh.bumpWeeklyStat('savvyEarned', award);
-    }
-  }
-  await SavvyFlipRewardLog.create({
-    userId: userDoc._id,
-    kind: source === 'flip_listing_bonus' ? 'listing_bonus' : 'sale_stack',
-    idempotencyKey,
-    points: award,
-    sellerListingId: refId || '',
-    breakdown: breakdown || null,
-    cappedPoints: capped,
-    flipScoreAtCompletion:
-      flipScoreAtCompletion != null && Number.isFinite(Number(flipScoreAtCompletion))
-        ? Number(flipScoreAtCompletion)
-        : null,
-  }).catch((err) => {
-    if (err?.code !== 11000) throw err;
-  });
-  return { awarded: award, capped, ledgerWritten: true };
 }
 
 async function recordFlipRewardStub(
@@ -182,53 +127,34 @@ router.post('/register-listing', async (req, res) => {
       });
     }
 
-    const listingBonus = computeListingBonusAfterFlipScore(fromAiSuggestion, flipScore);
-    const { awarded, capped, ledgerWritten } = await creditSavvyWithCap(
-      user,
-      listingBonus,
-      premium,
+    const requestedBonus = computeListingBonusAfterFlipScore(fromAiSuggestion, flipScore);
+    await recordFlipRewardStub(
+      user._id,
       idempotencyKey,
-      'flip_listing_bonus',
+      'listing_bonus',
       sellerListingId,
       {
-        listingBase: true,
-        aiMatch: fromAiSuggestion,
-        requested: listingBonus,
-        capped,
-        flipScore,
+        reason: 'listing_verification_required',
+        requested: requestedBonus,
+        clientFlipScoreIgnored: true,
+        clientAiFlagIgnored: true,
       },
-      flipScore
+      0,
+      null
     );
-
-    if (!ledgerWritten) {
-      await recordFlipRewardStub(
-        user._id,
-        idempotencyKey,
-        'listing_bonus',
-        sellerListingId,
-        {
-          reason: listingBonus <= 0 ? 'flip_score_listing_none' : 'daily_cap',
-          requested: listingBonus,
-        },
-        capped,
-        flipScore
-      );
-    }
 
     await FlipTrackedListing.updateOne(
       { user: user._id, sellerListingId },
-      { $set: { listingBonusApplied: true } }
+      { $set: { listingBonusApplied: false } }
     );
 
     return res.status(201).json({
       success: true,
-      listingBonusAwarded: awarded,
-      dailyCapCapped: capped,
+      listingBonusAwarded: 0,
+      listingBonusPendingVerification: true,
+      dailyCapCapped: false,
       premium,
-      message:
-        awarded > 0
-          ? '💰 You made a smart move — listing bonus banked as Savvy Points.'
-          : 'Daily flip Savvy cap reached — try again tomorrow or upgrade for unlimited.',
+      message: 'Listing tracked. Listing bonuses wait for marketplace verification and cannot be minted from a customer-supplied listing id or Flip Score.',
     });
   } catch (err) {
     console.error('flip-rewards register-listing', err);
