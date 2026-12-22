@@ -273,6 +273,8 @@ async function handleSignup(req, res, next) {
       await tryAssignFounderSlot(user);
     }
 
+    await ensureFounderAdminRole(user);
+
     if (referralCode) {
       try {
         await trackSignupCompleted(req, referralCode, user);
