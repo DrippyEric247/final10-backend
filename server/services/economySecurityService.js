@@ -5,10 +5,8 @@
 const User = require('../models/User');
 const SavvyTransaction = require('../models/SavvyTransaction');
 const EconomySecurityFlag = require('../models/EconomySecurityFlag');
-const { detectSavvyBalanceConflict } = require('../lib/dataAuthority/savvyBalance');
-const { proposedLiabilityUsd, POLICY } = require('../config/savvyCashbackPolicy');
-const { isSavvyCashbackRedemptionEnabled } = require('../config/savvyCashbackConfig');
-const { isSavvyCoreExternalWritesEnabled } = require('../config/savvyCoreConfig');
+const EconomySecurityMonitorState = require('../models/EconomySecurityMonitorState');
+const { walletReconciliation } = require('./economySecurityReconciliation');
 const {
   currentWindowVelocity,
   historicalWindowVelocity,
@@ -16,6 +14,8 @@ const {
   velocityPolicySummary,
 } = require('./savvyEarningsVelocityService');
 const { SOURCE_SINGLE_TX_CEILING } = require('../config/savvyEarningsVelocityConfig');
+const { buildReconciliationPlan } = require('./savvyReconciliationPlanService');
+const { estimateCashbackExposure } = require('./savvyCashbackExposureService');
 
 function fingerprint(parts) {
   return parts.map((part) => String(part == null ? '' : part)).join(':');
@@ -25,100 +25,69 @@ async function upsertFlag(doc) {
   await EconomySecurityFlag.updateOne(
     { fingerprint: doc.fingerprint },
     {
-      $setOnInsert: {
-        ...doc,
-        status: 'open',
+      $set: {
+        earned: doc.earned,
+        legitimateMax: doc.legitimateMax,
+        evidence: doc.evidence,
+        severity: doc.severity,
         monitoringOnly: true,
+      },
+      $setOnInsert: {
+        userId: doc.userId,
+        reason: doc.reason,
+        windowKey: doc.windowKey,
+        fingerprint: doc.fingerprint,
+        status: 'open',
       },
     },
     { upsert: true }
   );
 }
 
-async function walletReconciliation() {
-  const users = await User.find({})
-    .select('savvyPoints pointsBalance lifetimePointsEarned role createdAt foundingAccess betaTester')
-    .lean();
-  const ledger = await SavvyTransaction.aggregate([
-    { $match: { status: 'completed' } },
-    { $sort: { createdAt: 1, _id: 1 } },
-    {
-      $group: {
-        _id: '$userId',
-        sum: { $sum: '$amount' },
-        count: { $sum: 1 },
-        lastAfter: { $last: '$balanceAfter' },
-        firstBefore: { $first: '$balanceBefore' },
-      },
-    },
-  ]);
-  const ledgerByUser = new Map(ledger.map((row) => [String(row._id), row]));
-
-  let totalSavvy = 0;
-  let totalIssued = 0;
-  const gaps = [];
-  const mirrors = [];
-  const lastLedgerMismatches = [];
-
-  const issued = await SavvyTransaction.aggregate([
-    { $match: { status: 'completed', amount: { $gt: 0 } } },
-    { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } },
-  ]);
-  totalIssued = issued[0] ? issued[0].total : 0;
-
-  for (const user of users) {
-    const balance = Math.round(Number(user.savvyPoints) || 0);
-    totalSavvy += balance;
-    const row = ledgerByUser.get(String(user._id));
-    const ledgerSum = row ? Math.round(Number(row.sum) || 0) : 0;
-    const opening = row && row.firstBefore != null ? Math.round(Number(row.firstBefore) || 0) : 0;
-    const expectedFromOpening = opening + ledgerSum;
-    if (balance > ledgerSum) {
-      gaps.push({
-        userId: String(user._id),
-        role: user.role || 'user',
-        savvyPoints: balance,
-        ledgerSum,
-        gap: balance - ledgerSum,
-        openingBalance: row ? opening : null,
-        explainedByOpening: row ? balance === expectedFromOpening || Math.abs(balance - expectedFromOpening) <= 505 : false,
-        createdAt: user.createdAt,
-      });
-    }
-    const conflict = detectSavvyBalanceConflict(user);
-    if (conflict.conflict) {
-      mirrors.push({
-        userId: String(user._id),
-        savvyPoints: conflict.canonical,
-        pointsBalance: conflict.mirror,
-        delta: conflict.delta,
-      });
-    }
-    if (row && row.lastAfter != null && Math.round(Number(row.lastAfter) || 0) !== balance) {
-      lastLedgerMismatches.push({
-        userId: String(user._id),
-        savvyPoints: balance,
-        lastLedgerBalanceAfter: Math.round(Number(row.lastAfter) || 0),
-      });
-    }
+async function flagFindings(userId, findings) {
+  const created = [];
+  for (const finding of findings) {
+    const doc = {
+      userId,
+      reason: finding.reason || 'velocity_exceeded',
+      windowKey: finding.windowKey,
+      severity: finding.reason === 'alert_reward_farming' || finding.reason === 'jackpot_duplication' ? 'review' : 'watch',
+      earned: finding.earned,
+      legitimateMax: finding.legitimateMax,
+      evidence: finding.evidence || [],
+      fingerprint: fingerprint([
+        finding.reason || 'velocity_exceeded',
+        userId,
+        finding.windowKey,
+      ]),
+    };
+    await upsertFlag(doc);
+    created.push(doc.fingerprint);
   }
-
-  return {
-    userCount: users.length,
-    totalSavvy,
-    totalIssued,
-    hypotheticalCashbackUsd: proposedLiabilityUsd(totalSavvy),
-    cashbackRedemptionEnabled: isSavvyCashbackRedemptionEnabled(),
-    cashbackRateFinalized: POLICY.rateFinalized,
-    savvyCoreExternalWritesEnabled: isSavvyCoreExternalWritesEnabled(),
-    gapAccounts: gaps,
-    gapTotal: gaps.reduce((sum, row) => sum + row.gap, 0),
-    mirrorMismatches: mirrors,
-    lastLedgerMismatches,
-  };
+  return created;
 }
 
-async function scanMonitoringFlags() {
+async function evaluateAndFlagAccount(userId, { trigger = 'credit' } = {}) {
+  const findings = await evaluateAccountVelocity(userId);
+  const created = await flagFindings(userId, findings);
+  if (created.length) {
+    await EconomySecurityMonitorState.findOneAndUpdate(
+      { key: 'default' },
+      {
+        $set: {
+          lastRunAt: new Date(),
+          lastTrigger: trigger,
+          lastResult: { flagsUpserted: created.length, userId: String(userId), monitoringOnly: true },
+          monitoringOnly: true,
+        },
+      },
+      { upsert: true }
+    );
+  }
+  return { monitoringOnly: true, balancesModified: false, flagsUpserted: created.length, findings };
+}
+
+async function scanMonitoringFlags({ trigger = 'admin' } = {}) {
   const recon = await walletReconciliation();
   const created = [];
 
@@ -155,20 +124,8 @@ async function scanMonitoringFlags() {
   const users = await User.find({}).select('_id').lean();
   for (const user of users) {
     const findings = await evaluateAccountVelocity(user._id);
-    for (const finding of findings) {
-      const doc = {
-        userId: user._id,
-        reason: 'velocity_exceeded',
-        windowKey: finding.windowKey,
-        severity: 'review',
-        earned: finding.earned,
-        legitimateMax: finding.legitimateMax,
-        evidence: finding.evidence,
-        fingerprint: fingerprint(['velocity_exceeded', user._id, finding.windowKey, finding.earned]),
-      };
-      await upsertFlag(doc);
-      created.push(doc.fingerprint);
-    }
+    const flagged = await flagFindings(user._id, findings);
+    created.push(...flagged);
   }
 
   const oversized = await SavvyTransaction.find({
@@ -202,11 +159,25 @@ async function scanMonitoringFlags() {
     }
   }
 
-  return {
+  const result = {
     monitoringOnly: true,
     balancesModified: false,
     flagsUpserted: created.length,
+    trigger,
   };
+  await EconomySecurityMonitorState.findOneAndUpdate(
+    { key: 'default' },
+    {
+      $set: {
+        lastRunAt: new Date(),
+        lastTrigger: trigger,
+        lastResult: result,
+        monitoringOnly: true,
+      },
+    },
+    { upsert: true }
+  );
+  return result;
 }
 
 async function listFlags({ limit = 100 } = {}) {
@@ -243,14 +214,30 @@ async function suspiciousTransactions({ limit = 50 } = {}) {
     .lean();
 }
 
+async function getMonitorState() {
+  const state = await EconomySecurityMonitorState.findOne({ key: 'default' }).lean();
+  return {
+    automaticFlagging: true,
+    requiresAdminScan: false,
+    lastRunAt: state?.lastRunAt || null,
+    lastTrigger: state?.lastTrigger || null,
+    lastResult: state?.lastResult || null,
+    monitoringOnly: true,
+  };
+}
+
 async function getEconomySecuritySummary() {
-  const [reconciliation, currentVelocity, historicalVelocity, flags, suspicious] = await Promise.all([
-    walletReconciliation(),
-    currentWindowVelocity(),
-    historicalWindowVelocity(),
-    listFlags({ limit: 100 }),
-    suspiciousTransactions({ limit: 40 }),
-  ]);
+  const [reconciliation, currentVelocity, historicalVelocity, flags, suspicious, plan, exposure, monitor] =
+    await Promise.all([
+      walletReconciliation(),
+      currentWindowVelocity(),
+      historicalWindowVelocity(),
+      listFlags({ limit: 100 }),
+      suspiciousTransactions({ limit: 40 }),
+      buildReconciliationPlan(),
+      estimateCashbackExposure(),
+      getMonitorState(),
+    ]);
   return {
     monitoringOnly: true,
     enforcement: {
@@ -266,7 +253,10 @@ async function getEconomySecuritySummary() {
     },
     stockxIntegrationEnabled: false,
     policy: velocityPolicySummary(),
+    monitor,
     reconciliation,
+    reconciliationPlan: plan,
+    cashbackExposure: exposure,
     currentVelocity,
     historicalVelocity,
     flags,
@@ -277,7 +267,9 @@ async function getEconomySecuritySummary() {
 module.exports = {
   walletReconciliation,
   scanMonitoringFlags,
+  evaluateAndFlagAccount,
   listFlags,
   suspiciousTransactions,
   getEconomySecuritySummary,
+  getMonitorState,
 };

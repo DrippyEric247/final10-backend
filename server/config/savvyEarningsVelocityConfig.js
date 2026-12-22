@@ -60,8 +60,55 @@ const SOURCE_SINGLE_TX_CEILING = Object.freeze({
   fixed_admin_grant: 100000,
 });
 
+/**
+ * Ordinary eligibility floors exclude championship jackpots and admin grants.
+ * Perk Machine ordinary play can still reach several thousand Savvy in an hour.
+ */
+const ORDINARY_ELIGIBILITY_FLOOR = Object.freeze({
+  '1m': PERK_BURST + Math.round(40 * EFFECTIVE_MULTIPLIER_MAX),
+  '10m': PERK_BURST * 4 + CONTRACT_BURST + Math.round(120 * EFFECTIVE_MULTIPLIER_MAX),
+  '1h': PERK_BURST * 12 + CONTRACT_BURST * 2 + Math.round(400 * EFFECTIVE_MULTIPLIER_MAX),
+  '24h': PERK_BURST * 40 + CONTRACT_BURST * 6 + Math.round(1200 * EFFECTIVE_MULTIPLIER_MAX),
+  '7d': PERK_BURST * 120 + CONTRACT_BURST * 20 + Math.round(4000 * EFFECTIVE_MULTIPLIER_MAX),
+});
+
+const EXCEPTIONAL_ELIGIBILITY_FLOOR = Object.freeze({
+  '1m': LEVEL_MILESTONE + LEVEL_UP + STREAK_COMEBACK,
+  '10m': LEVEL_MILESTONE + LEVEL_UP + STREAK_COMEBACK,
+  '1h': LEVEL_MILESTONE + LEVEL_UP + STREAK_COMEBACK,
+  '24h': LEVEL_MILESTONE + LEVEL_UP * 2 + STREAK_COMEBACK,
+  '7d': LEVEL_MILESTONE * 2 + LEVEL_UP * 4 + STREAK_COMEBACK * 2,
+});
+
+/**
+ * Alert reward farming ceilings.
+ * Free accounts may hold 5 alerts, Premium 15, Pro is uncapped.
+ * Each alert+auction pays once. Observed legitimate peaks sit well below these counts.
+ */
+const ALERT_FARMING_COUNT = Object.freeze({
+  '1m': 16,
+  '10m': 20,
+  '1h': 36,
+  '24h': 80,
+  '7d': 200,
+});
+
+const ALERT_FARMING_FEW_ALERTS_7D = 120;
+
 function legitimateMaxForWindow(windowKey) {
   return LEGITIMATE_MAX_BY_WINDOW[windowKey] || 0;
+}
+
+function ordinaryEligibilityFloor(windowKey) {
+  return ORDINARY_ELIGIBILITY_FLOOR[windowKey] || 0;
+}
+
+function exceptionalEligibilityFloor(windowKey) {
+  return EXCEPTIONAL_ELIGIBILITY_FLOOR[windowKey] || 0;
+}
+
+function alertFarmingCount(windowKey) {
+  return ALERT_FARMING_COUNT[windowKey] || 0;
 }
 
 module.exports = {
@@ -74,5 +121,12 @@ module.exports = {
   LEGITIMATE_MAX_BY_WINDOW,
   SOURCE_SINGLE_TX_CEILING,
   PRESTIGE_OR_SUBSCRIPTION_NOTE,
+  ORDINARY_ELIGIBILITY_FLOOR,
+  EXCEPTIONAL_ELIGIBILITY_FLOOR,
+  ALERT_FARMING_COUNT,
+  ALERT_FARMING_FEW_ALERTS_7D,
   legitimateMaxForWindow,
+  ordinaryEligibilityFloor,
+  exceptionalEligibilityFloor,
+  alertFarmingCount,
 };

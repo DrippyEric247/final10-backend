@@ -613,6 +613,27 @@ async function onMongoConnected() {
   const { startSavvyMarketBackground } = require('./services/savvyMarket/bootstrap');
   startSavvyMarketBackground({ cron, withJobLease });
 
+  const {
+    isEconomySecurityAutoScanEnabled,
+    runAutomaticEconomySecurityScan,
+  } = require('./services/economySecurityAutoScanService');
+  if (isEconomySecurityAutoScanEnabled()) {
+    cron.schedule('*/10 * * * *', () => {
+      void runAutomaticEconomySecurityScan({ trigger: 'cron' }).catch((err) => {
+        console.warn('[EconomySecurity] automatic scan error:', err?.message || err);
+      });
+    });
+    const economyBootDelayMs = isProduction() ? 45_000 : 20_000;
+    setTimeout(() => {
+      void runAutomaticEconomySecurityScan({ trigger: 'boot' }).catch((err) => {
+        console.warn('[EconomySecurity] boot scan error:', err?.message || err);
+      });
+    }, economyBootDelayMs);
+    console.log('⏰ Economy Security automatic flagging enabled (every 10m, distributed lease).');
+  } else {
+    console.log('⏸ Economy Security automatic flagging disabled (DISABLE_ECONOMY_SECURITY_AUTOSCAN=true)');
+  }
+
   if (
     isProduction() &&
     String(process.env.ALERT_E2E_BOOT_DISABLED || '').toLowerCase() !== 'true'

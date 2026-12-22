@@ -219,6 +219,12 @@ async function adjustSavvyBalance(userOrId, {
       } catch (_e) {
         /* non-blocking */
       }
+      try {
+        const { evaluateAndFlagAccount } = require('./economySecurityService');
+        void evaluateAndFlagAccount(String(userId), { trigger: 'credit' });
+      } catch (_e) {
+        /* monitoring only */
+      }
     });
   }
 
