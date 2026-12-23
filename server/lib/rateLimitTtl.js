@@ -50,13 +50,20 @@ async function ensureRateLimitTtl({ apply = false } = {}) {
 
   const collection = mongoose.connection.db.collection(COLLECTION);
   if (current.indexName) {
-    await mongoose.connection.db.command({
-      collMod: COLLECTION,
-      index: {
-        name: current.indexName,
-        expireAfterSeconds: 0,
-      },
-    });
+    try {
+      await mongoose.connection.db.command({
+        collMod: COLLECTION,
+        index: {
+          name: current.indexName,
+          expireAfterSeconds: 0,
+        },
+      });
+    } catch (collModErr) {
+      // Atlas app users often cannot collMod. Recreating the TTL index is
+      // non-destructive to documents and is enough for MongoDB to expire rows.
+      await collection.dropIndex(current.indexName);
+      await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: 'expiresAt_1' });
+    }
   } else {
     await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: 'expiresAt_1' });
   }
