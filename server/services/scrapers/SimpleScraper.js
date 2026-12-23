@@ -1,5 +1,6 @@
 const axios = require('axios');
 const cheerio = require('cheerio');
+const { allowMockMarketplaceListings } = require('../../lib/listingProvenance');
 
 class SimpleScraper {
   constructor() {
@@ -78,8 +79,10 @@ class SimpleScraper {
 
   async searchMercari(searchTerm, limit = 5) {
     try {
-      // For demo purposes, we'll create mock Mercari results
-      // In production, you'd need to handle Mercari's anti-bot measures
+      if (!allowMockMarketplaceListings()) {
+        return [];
+      }
+      // Demo-only mock Mercari results. Disabled unless ALLOW_MOCK_MARKETPLACE_LISTINGS=true.
       const mockResults = [
         {
           title: `${searchTerm} - Mercari Item 1`,
@@ -116,8 +119,10 @@ class SimpleScraper {
 
   async searchFacebook(searchTerm, limit = 5) {
     try {
-      // For demo purposes, we'll create mock Facebook results
-      // In production, you'd need to handle Facebook's anti-bot measures
+      if (!allowMockMarketplaceListings()) {
+        return [];
+      }
+      // Demo-only mock Facebook results. Disabled unless ALLOW_MOCK_MARKETPLACE_LISTINGS=true.
       const mockResults = [
         {
           title: `${searchTerm} - Facebook Marketplace`,
@@ -251,8 +256,10 @@ class SimpleScraper {
 
   async searchOfferUp(searchTerm, limit = 5) {
     try {
-      // For now, return mock data since OfferUp has strong anti-scraping measures
-      // In production, you would use their official API or a more sophisticated scraping solution
+      if (!allowMockMarketplaceListings()) {
+        return [];
+      }
+      // Demo-only mock OfferUp results. Disabled unless ALLOW_MOCK_MARKETPLACE_LISTINGS=true.
       console.log(`📱 OfferUp: Generating mock local listings for "${searchTerm}"`);
       
       const mockListings = this.generateMockOfferUpListings(searchTerm, limit);

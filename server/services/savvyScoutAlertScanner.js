@@ -255,7 +255,8 @@ async function runSavvyScoutAlertScan() {
     }
 
     const since = new Date(Date.now() - 6 * 60 * 60 * 1000);
-    const recent = await Auction.find({ status: 'active', updatedAt: { $gte: since } })
+    const { liveDiscoveryFilter } = require('../lib/listingProvenance');
+    const recent = await Auction.find(liveDiscoveryFilter({ updatedAt: { $gte: since } }))
       .sort({ updatedAt: -1 })
       .limit(MAX_RECENT_AUCTIONS)
       .lean()

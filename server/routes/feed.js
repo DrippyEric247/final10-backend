@@ -85,13 +85,13 @@ router.get('/product-feed', auth, async (req, res) => {
     const { limit = 20, cursor, category, trending = false } = req.query;
     
     // Build query for product feed
-    let query = { 
-      status: 'active',
+    const { liveDiscoveryFilter } = require('../lib/listingProvenance');
+    let query = liveDiscoveryFilter({
       $or: [
         { 'source.platform': { $exists: true } }, // External auctions
         { seller: { $exists: true } } // Internal auctions
       ]
-    };
+    });
     
     if (category && category !== 'all') {
       query.category = category;
@@ -196,10 +196,10 @@ router.get('/trending', auth, async (req, res) => {
     }
     
     // Get trending auctions based on AI scores and engagement
-    const trendingAuctions = await Auction.find({
-      status: 'active',
+    const { liveDiscoveryFilter } = require('../lib/listingProvenance');
+    const trendingAuctions = await Auction.find(liveDiscoveryFilter({
       ...timeFilter
-    })
+    }))
     .sort({ 
       'aiScore.trendingScore': -1, 
       'aiScore.dealPotential': -1,
@@ -210,7 +210,7 @@ router.get('/trending', auth, async (req, res) => {
     
     // Get trending categories
     const trendingCategories = await Auction.aggregate([
-      { $match: { status: 'active', ...timeFilter } },
+      { $match: liveDiscoveryFilter({ ...timeFilter }) },
       { $group: { _id: '$category', count: { $sum: 1 }, avgTrendingScore: { $avg: '$aiScore.trendingScore' } } },
       { $sort: { avgTrendingScore: -1, count: -1 } },
       { $limit: 10 }

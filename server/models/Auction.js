@@ -58,6 +58,19 @@ const auctionSchema = new mongoose.Schema({
     enum: ['active', 'ended', 'cancelled', 'sold'],
     default: 'active'
   },
+  endedAt: {
+    type: Date,
+    default: null
+  },
+  endedReason: {
+    type: String,
+    default: null
+  },
+  listingProvenance: {
+    type: String,
+    enum: ['marketplace_ebay', 'marketplace_unverified', 'internal', 'mock', 'unknown'],
+    default: 'unknown'
+  },
   seller: {
     type: String,
     default: "unknown"

@@ -155,7 +155,11 @@ async function upsertTestAuction(listing) {
         endTime: end,
         startTime: new Date(),
         timeRemaining: Number(listing.secondsRemaining) || 0,
-        status: 'active',
+        status: require('../lib/listingProvenance').resolveListingStatus({
+          endTime: end,
+          requestedStatus: 'active',
+        }),
+        listingProvenance: 'marketplace_ebay',
         seller: listing.sellerUsername || listing.seller || 'eBay',
         source: {
           platform: 'ebay',
