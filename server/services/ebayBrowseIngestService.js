@@ -2,6 +2,7 @@ const Auction = require('../models/Auction');
 const { ebayBrowseGet } = require('./ebayBrowseClient');
 const { normalizeEbayItemSummary } = require('./ebayListingNormalizer');
 const { auditAlertScan } = require('./auditLogger');
+const { resolveListingStatus } = require('../lib/listingProvenance');
 
 function dealPotentialFromListing(listing) {
   if (listing.confidenceScore != null && Number.isFinite(Number(listing.confidenceScore))) {
@@ -45,7 +46,8 @@ async function upsertEbayBrowseListing(listing) {
         endTime: end,
         startTime: new Date(),
         timeRemaining: Number(listing.secondsRemaining) || 0,
-        status: 'active',
+        status: resolveListingStatus({ endTime: end, requestedStatus: 'active' }),
+        listingProvenance: 'marketplace_ebay',
         seller: listing.sellerUsername || listing.seller || 'eBay',
         sellerFeedbackPercent: listing.sellerFeedbackPercent ?? undefined,
         sellerFeedbackCount: listing.sellerFeedbackCount ?? undefined,

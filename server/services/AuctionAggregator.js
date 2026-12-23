@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const SimpleScraper = require('./scrapers/SimpleScraper');
 const Auction = require('../models/Auction');
 const { isEbayVerboseLogEnabled } = require('../lib/backgroundJobFlags');
+const { classifyListing, isMockListing, resolveListingStatus } = require('../lib/listingProvenance');
 
 function aggLog(...args) {
   if (isEbayVerboseLogEnabled()) console.log(...args);
@@ -66,6 +67,17 @@ function normalizeAuctionForDb(raw) {
     const endMs = data.endTime ? new Date(data.endTime).getTime() : Date.now() + 86400000;
     data.startTime = new Date(endMs - 7 * 86400000);
     if (!data.endTime) data.endTime = new Date(endMs);
+  }
+
+  const classification = classifyListing(data);
+  data.listingProvenance = classification.provenance;
+  data.status = resolveListingStatus({
+    endTime: data.endTime,
+    requestedStatus: data.status,
+  });
+  if (data.status === 'ended' && !data.endedReason) {
+    data.endedAt = data.endedAt || new Date();
+    data.endedReason = 'end_time_passed';
   }
 
   if (!Array.isArray(data.images) || data.images.length === 0) {
@@ -146,6 +158,10 @@ class AuctionAggregator {
           const normalized = normalizeAuctionForDb(auctionData);
           if (!normalized || !normalized.source) {
             console.warn('Skipping auction: could not normalize payload', auctionData?.title);
+            continue;
+          }
+          if (isMockListing(normalized)) {
+            console.warn('Skipping mock marketplace listing from persistence', normalized?.title);
             continue;
           }
 
@@ -233,7 +249,8 @@ class AuctionAggregator {
     try {
       aggLog('🔄 Refreshing auction data...');
       
-      const titleRows = await Auction.find({ status: 'active' })
+      const { liveDiscoveryFilter } = require('../lib/listingProvenance');
+      const titleRows = await Auction.find(liveDiscoveryFilter())
         .select('title')
         .limit(50)
         .lean();

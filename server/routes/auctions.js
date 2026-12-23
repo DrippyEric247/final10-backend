@@ -4,6 +4,7 @@ const User = require('../models/User');
 const auth = require('../middleware/auth');
 const { searchRateLimit, incrementSearchCount } = require('../middleware/searchRateLimit');
 const AuctionAggregator = require('../services/AuctionAggregator');
+const { liveDiscoveryFilter, isMockListing } = require('../lib/listingProvenance');
 const { grantSavvyReward } = require('../services/savvyRewardService');
 const { debitSavvy, InsufficientSavvyError } = require('../services/savvyBalanceService');
 const { resolveSavvyBalance, resolveEntitlementsForUserId, isFreeEffectivePlan } = require('../lib/dataAuthority');
@@ -84,9 +85,10 @@ router.get('/live-search', auth, searchRateLimit, async (req, res) => {
     console.log(`🔍 Live search for: ${searchTerm}`);
     
     // Get one result from each platform
-    const liveResults = await auctionAggregator.getOneFromEach(searchTerm);
+    const liveResults = (await auctionAggregator.getOneFromEach(searchTerm))
+      .filter((row) => !isMockListing(row));
     
-    // Also save to database for future reference
+    // Persist only legitimate marketplace rows. Mock listings never enter discovery storage.
     await auctionAggregator.saveToDatabase(liveResults);
     
     // Increment search count for free users
@@ -131,7 +133,7 @@ router.get('/', async (req, res) => {
       search
     } = req.query;
 
-    const filter = { status: 'active' };
+    const filter = liveDiscoveryFilter();
 
     // Apply filters
     if (category) filter.category = category;
@@ -379,11 +381,10 @@ router.post('/:id/watch', auth, async (req, res) => {
 // Get trending auctions
 router.get('/trending/auctions', async (req, res) => {
   try {
-    const auctions = await Auction.find({
-      status: 'active',
+    const auctions = await Auction.find(liveDiscoveryFilter({
       'aiScore.trendingScore': { $gte: 70 },
       timeRemaining: { $lte: 600 } // 10 minutes or less
-    })
+    }))
     .populate('seller', 'username profileImage')
     .sort({ 'aiScore.trendingScore': -1, 'aiScore.dealPotential': -1 })
     .limit(10);
@@ -398,10 +399,9 @@ router.get('/trending/auctions', async (req, res) => {
 // Get ending soon auctions
 router.get('/ending-soon/auctions', async (req, res) => {
   try {
-    const auctions = await Auction.find({
-      status: 'active',
+    const auctions = await Auction.find(liveDiscoveryFilter({
       timeRemaining: { $lte: 600, $gt: 0 } // 10 minutes or less, but not ended
-    })
+    }))
     .populate('seller', 'username profileImage')
     .sort({ timeRemaining: 1 })
     .limit(20);
@@ -416,11 +416,10 @@ router.get('/ending-soon/auctions', async (req, res) => {
 // Get high deal potential auctions
 router.get('/deals/auctions', async (req, res) => {
   try {
-    const auctions = await Auction.find({
-      status: 'active',
+    const auctions = await Auction.find(liveDiscoveryFilter({
       'aiScore.dealPotential': { $gte: 80 },
       'aiScore.competitionLevel': 'low'
-    })
+    }))
     .populate('seller', 'username profileImage')
     .sort({ 'aiScore.dealPotential': -1 })
     .limit(15);

@@ -409,6 +409,7 @@ app.use('/api/cosmetics', cosmeticRoutes);
 app.use('/api/camo-locker', require('./routes/camoLockerRoutes'));
 app.use('/api/admin/nuke-monitor', require('./routes/nukeMonitorRoutes'));
 app.use('/api/admin/economy-security', require('./routes/economySecurityRoutes'));
+app.use('/api/admin/storage-retention', require('./routes/storageRetentionRoutes'));
 app.use('/api/entitlements', entitlementRoutes);
 app.use('/api/best-moves', require('./routes/bestMoveRoutes'));
 app.use('/api/listings', require('./routes/listingRankingRoutes'));
@@ -507,8 +508,57 @@ async function onMongoConnected() {
     if (isProduction()) process.exit(1);
   }
 
+  const { isBetaRetentionRuntime, getRetentionPolicy } = require('./config/retentionPolicy');
+  const { ensureRateLimitTtl } = require('./lib/rateLimitTtl');
+  const { expireEndedAuctions } = require('./services/auctionExpirationService');
+
+  try {
+    const applyTtl = isBetaRetentionRuntime() && getRetentionPolicy().rateLimitTtlEnabled;
+    const ttlReport = await ensureRateLimitTtl({ apply: applyTtl });
+    console.log(
+      `[rate-limit-ttl] apply=${applyTtl} ttlPresent=${Boolean(ttlReport.ttlPresent)} applied=${Boolean(ttlReport.applied)} pending=${Boolean(ttlReport.pending)}`
+    );
+  } catch (ttlErr) {
+    console.error('[rate-limit-ttl] ensure failed:', ttlErr?.message || ttlErr);
+  }
+
   // Initialize auction aggregator
   const auctionAggregator = new AuctionAggregator();
+
+  if (isBetaRetentionRuntime()) {
+    cron.schedule('*/10 * * * *', async () => {
+      try {
+        const leased = await withJobLease(
+          'job:auction_expiration',
+          async () => {
+            const result = await expireEndedAuctions({ dryRun: false });
+            console.log(`[cron] auction expiration updated=${result.updated} eligible=${result.eligible}`);
+            auditCronJob('auction_expiration', { phase: 'done', ...result });
+            return result;
+          },
+          { leaseMs: 8 * 60 * 1000 }
+        );
+        if (leased.skipped) {
+          auditCronJob('auction_expiration', { phase: 'skipped', reason: leased.reason });
+        }
+      } catch (error) {
+        console.error('[cron] auction expiration failed:', error?.message || error);
+        auditCronJob('auction_expiration', { phase: 'error', message: error?.message });
+      }
+    });
+    setTimeout(() => {
+      void expireEndedAuctions({ dryRun: false })
+        .then((result) => {
+          console.log(`[boot] auction expiration updated=${result.updated} eligible=${result.eligible}`);
+        })
+        .catch((err) => {
+          console.warn('[boot] auction expiration failed:', err?.message || err);
+        });
+    }, 20_000);
+    console.log('⏰ Auction expiration enabled for beta/dev. Expired listings become ended, never sold.');
+  } else {
+    console.log('⏸ Auction expiration apply is held for production pending founder approval.');
+  }
 
   if (isAuctionCronRefreshEnabled()) {
     cron.schedule('*/30 * * * *', async () => {
