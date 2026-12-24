@@ -4,6 +4,8 @@ const {
   marketplaceIdentity,
   auctionSeedQueries,
   DEFAULT_AUCTION_SEED_QUERIES,
+  liveTimeRemainingSeconds,
+  withLiveTimeRemaining,
 } = require('../lib/ebayAuctionFields');
 const { liveDiscoveryFilter, resolveListingStatus } = require('../lib/listingProvenance');
 
@@ -27,6 +29,14 @@ describe('eBay auction field mapping', () => {
     expect(auctionSeedQueries([])).toEqual(DEFAULT_AUCTION_SEED_QUERIES);
     expect(auctionSeedQueries(['Sony PlayStation 5 Console'])).toContain('playstation 5');
     expect(auctionSeedQueries(['Sony PlayStation 5 Console'])).toContain('Sony');
+    expect(auctionSeedQueries(['(12-12)-Pikachu Promo'])).toEqual(DEFAULT_AUCTION_SEED_QUERIES);
+  });
+
+  test('countdown seconds come from endTime rather than a stale stored snapshot', () => {
+    const endTime = new Date(Date.now() + 45000);
+    expect(liveTimeRemainingSeconds(endTime)).toBeGreaterThanOrEqual(44);
+    expect(liveTimeRemainingSeconds(endTime)).toBeLessThanOrEqual(45);
+    expect(withLiveTimeRemaining({ endTime, timeRemaining: 2225 }).timeRemaining).toBeLessThanOrEqual(45);
   });
 });
 

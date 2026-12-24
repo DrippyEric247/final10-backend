@@ -5,6 +5,7 @@ const auth = require('../middleware/auth');
 const { searchRateLimit, incrementSearchCount } = require('../middleware/searchRateLimit');
 const AuctionAggregator = require('../services/AuctionAggregator');
 const { liveDiscoveryFilter, isMockListing } = require('../lib/listingProvenance');
+const { withLiveTimeRemaining } = require('../lib/ebayAuctionFields');
 const { grantSavvyReward } = require('../services/savvyRewardService');
 const { debitSavvy, InsufficientSavvyError } = require('../services/savvyBalanceService');
 const { resolveSavvyBalance, resolveEntitlementsForUserId, isFreeEffectivePlan } = require('../lib/dataAuthority');
@@ -158,7 +159,8 @@ router.get('/', async (req, res) => {
     if (timeRemaining) {
       const minutes = parseInt(timeRemaining);
       const seconds = minutes * 60;
-      filter.timeRemaining = { $lte: seconds };
+      const until = new Date(Date.now() + seconds * 1000);
+      filter.endTime = { $gte: new Date(), $lte: until };
     }
 
     // Sort options
@@ -184,7 +186,7 @@ router.get('/', async (req, res) => {
     const total = await Auction.countDocuments(filter);
 
     res.json({
-      auctions,
+      auctions: auctions.map((auction) => withLiveTimeRemaining(auction)),
       pagination: {
         current: parseInt(page),
         pages: Math.ceil(total / parseInt(limit)),
@@ -236,7 +238,7 @@ router.get('/:id', async (req, res) => {
     auction.views += 1;
     await auction.save();
 
-    res.json({ auction });
+    res.json({ auction: withLiveTimeRemaining(auction) });
   } catch (error) {
     console.error('Get auction error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -383,13 +385,13 @@ router.get('/trending/auctions', async (req, res) => {
   try {
     const auctions = await Auction.find(liveDiscoveryFilter({
       'aiScore.trendingScore': { $gte: 70 },
-      timeRemaining: { $lte: 600 } // 10 minutes or less
+      endTime: { $gte: new Date(), $lte: new Date(Date.now() + 600000) },
     }))
     .populate('seller', 'username profileImage')
     .sort({ 'aiScore.trendingScore': -1, 'aiScore.dealPotential': -1 })
     .limit(10);
 
-    res.json({ auctions });
+    res.json({ auctions: auctions.map((auction) => withLiveTimeRemaining(auction)) });
   } catch (error) {
     console.error('Get trending auctions error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -400,13 +402,13 @@ router.get('/trending/auctions', async (req, res) => {
 router.get('/ending-soon/auctions', async (req, res) => {
   try {
     const auctions = await Auction.find(liveDiscoveryFilter({
-      timeRemaining: { $lte: 600, $gt: 0 } // 10 minutes or less, but not ended
+      endTime: { $gte: new Date(), $lte: new Date(Date.now() + 600000) },
     }))
     .populate('seller', 'username profileImage')
-    .sort({ timeRemaining: 1 })
+    .sort({ endTime: 1 })
     .limit(20);
 
-    res.json({ auctions });
+    res.json({ auctions: auctions.map((auction) => withLiveTimeRemaining(auction)) });
   } catch (error) {
     console.error('Get ending soon auctions error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -424,7 +426,7 @@ router.get('/deals/auctions', async (req, res) => {
     .sort({ 'aiScore.dealPotential': -1 })
     .limit(15);
 
-    res.json({ auctions });
+    res.json({ auctions: auctions.map((auction) => withLiveTimeRemaining(auction)) });
   } catch (error) {
     console.error('Get deals error:', error);
     res.status(500).json({ message: 'Server error' });

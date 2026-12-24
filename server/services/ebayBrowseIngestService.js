@@ -7,6 +7,7 @@ const {
   isMockEbayItemId,
   mapEbayCondition,
   auctionSeedQueries,
+  liveTimeRemainingSeconds,
 } = require('../lib/ebayAuctionFields');
 const { ensureMarketplaceListingIndex } = require('../lib/marketplaceListingIndex');
 
@@ -62,7 +63,7 @@ async function upsertEbayBrowseListing(listing) {
         bidCount,
         endTime: end,
         startTime: new Date(),
-        timeRemaining: Number(listing.secondsRemaining) || 0,
+        timeRemaining: liveTimeRemainingSeconds(end),
         status: resolveListingStatus({ endTime: end, requestedStatus: 'active' }),
         listingProvenance: 'marketplace_ebay',
         seller: listing.sellerUsername || listing.seller || 'eBay',

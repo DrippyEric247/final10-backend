@@ -34,8 +34,21 @@ function marketplaceIdentity(platform, externalId) {
 function auctionSeedQueries(extraTitles = []) {
   const extras = extraTitles
     .map((title) => String(title || '').trim().split(/\s+/)[0])
-    .filter((term) => term && term.length >= 3);
+    .filter((term) => /^[A-Za-z][A-Za-z0-9-]{2,}$/.test(term));
   return [...new Set([...DEFAULT_AUCTION_SEED_QUERIES, ...extras])].slice(0, 6);
+}
+
+function liveTimeRemainingSeconds(endTime, now = Date.now()) {
+  const end = endTime ? new Date(endTime).getTime() : NaN;
+  if (!Number.isFinite(end)) return 0;
+  return Math.max(0, Math.floor((end - now) / 1000));
+}
+
+function withLiveTimeRemaining(auction, now = Date.now()) {
+  if (!auction) return auction;
+  const obj = typeof auction.toObject === 'function' ? auction.toObject() : { ...auction };
+  obj.timeRemaining = liveTimeRemainingSeconds(obj.endTime, now);
+  return obj;
 }
 
 module.exports = {
@@ -44,4 +57,6 @@ module.exports = {
   mapEbayCondition,
   marketplaceIdentity,
   auctionSeedQueries,
+  liveTimeRemainingSeconds,
+  withLiveTimeRemaining,
 };

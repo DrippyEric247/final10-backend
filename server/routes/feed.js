@@ -11,6 +11,7 @@ const { resolveSavvyBalance, resolveEntitlementsForUserId, isPaidEffectivePlan }
 const Auction = require('../models/Auction');
 const marketScanner = require('../services/marketScanner');
 const AuctionAggregator = require('../services/AuctionAggregator');
+const { liveTimeRemainingSeconds } = require('../lib/ebayAuctionFields');
 
 // GET /api/feed?source=all&limit=20&cursor=<iso>&tags=StaySavvy,StayEarning
 router.get('/', async (req, res) => {
@@ -121,7 +122,7 @@ router.get('/product-feed', auth, async (req, res) => {
       title: auction.title,
       description: auction.description,
       currentBid: auction.currentBid,
-      timeRemaining: auction.timeRemaining,
+      timeRemaining: liveTimeRemainingSeconds(auction.endTime),
       images: auction.images,
       category: auction.category,
       condition: auction.condition,
