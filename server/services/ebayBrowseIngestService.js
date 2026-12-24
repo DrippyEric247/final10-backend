@@ -3,6 +3,12 @@ const { ebayBrowseGet } = require('./ebayBrowseClient');
 const { normalizeEbayItemSummary } = require('./ebayListingNormalizer');
 const { auditAlertScan } = require('./auditLogger');
 const { resolveListingStatus } = require('../lib/listingProvenance');
+const {
+  isMockEbayItemId,
+  mapEbayCondition,
+  auctionSeedQueries,
+} = require('../lib/ebayAuctionFields');
+const { ensureMarketplaceListingIndex } = require('../lib/marketplaceListingIndex');
 
 function dealPotentialFromListing(listing) {
   if (listing.confidenceScore != null && Number.isFinite(Number(listing.confidenceScore))) {
@@ -17,17 +23,26 @@ function dealPotentialFromListing(listing) {
   return Math.min(100, Math.max(40, Math.round(50 + savingsPct * 0.5)));
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
  * Upsert one eBay Browse listing into Auction collection (platform=ebay).
+ * Stable identity is source.platform + source.externalId (Browse itemId).
  */
 async function upsertEbayBrowseListing(listing) {
   const externalId = String(listing.itemId || listing.id || '').trim();
-  if (!externalId) return null;
+  if (!externalId || isMockEbayItemId(externalId)) return null;
+  if (!listing.itemEndDate) return null;
 
-  const end = listing.itemEndDate ? new Date(listing.itemEndDate) : new Date(Date.now() + 86400000);
+  const end = new Date(listing.itemEndDate);
+  if (Number.isNaN(end.getTime())) return null;
+
   const price = Number(listing.price ?? listing.currentBidPrice ?? listing.buyNowPrice) || 0;
   const dealPotential = dealPotentialFromListing(listing);
   const bidCount = Number(listing.bidCount) || 0;
+  const marketplaceCondition = String(listing.condition || '').trim();
 
   const doc = await Auction.findOneAndUpdate(
     { 'source.platform': 'ebay', 'source.externalId': externalId },
@@ -39,10 +54,12 @@ async function upsertEbayBrowseListing(listing) {
           ? [{ url: listing.imageUrl, alt: listing.title, isPrimary: true }]
           : [],
         category: 'electronics',
-        condition: listing.condition || 'good',
+        condition: mapEbayCondition(marketplaceCondition),
+        marketplaceCondition: marketplaceCondition || undefined,
         startingPrice: price,
         currentBid: Number(listing.currentBidPrice) || price,
         buyItNowPrice: Number(listing.buyNowPrice) || price,
+        bidCount,
         endTime: end,
         startTime: new Date(),
         timeRemaining: Number(listing.secondsRemaining) || 0,
@@ -75,34 +92,53 @@ async function upsertEbayBrowseListing(listing) {
   return doc;
 }
 
+function browseFilterForMode(listingMode) {
+  if (listingMode === 'auction') return 'buyingOptions:{AUCTION}';
+  if (listingMode === 'buy_now') return 'buyingOptions:{FIXED_PRICE}';
+  return 'buyingOptions:{FIXED_PRICE|AUCTION}';
+}
+
+async function searchEbayBrowseListings(query, limit = 5, options = {}) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const listingMode = options.listingMode || 'all';
+  const data = await ebayBrowseGet('item_summary/search', {
+    q,
+    limit: String(Math.min(50, Math.max(1, limit))),
+    sort: 'bestMatch',
+    filter: browseFilterForMode(listingMode),
+  });
+  return (data?.itemSummaries || [])
+    .map(normalizeEbayItemSummary)
+    .filter((row) => row?.itemId && row?.title && !isMockEbayItemId(row.itemId))
+    .filter((row) => (listingMode === 'auction' ? row.isAuction : true));
+}
+
 /**
  * Search eBay Browse API and persist listings for Savvy Scout alert matching.
  */
-async function searchEbayBrowseAndSave(query, limit = 5) {
+async function searchEbayBrowseAndSave(query, limit = 5, options = {}) {
   const q = String(query || '').trim();
   if (!q) return [];
 
-  auditAlertScan({ phase: 'browse_search_start', query: q, limit });
+  const listingMode = options.listingMode || 'all';
+  auditAlertScan({ phase: 'browse_search_start', query: q, limit, listingMode });
 
-  let data;
+  let rows;
   try {
-    data = await ebayBrowseGet('item_summary/search', {
-      q,
-      limit: String(Math.min(50, Math.max(1, limit))),
-      sort: 'bestMatch',
-      filter: 'buyingOptions:{FIXED_PRICE|AUCTION}',
-    });
+    rows = await searchEbayBrowseListings(q, limit, { listingMode });
   } catch (err) {
     const msg = String(err?.message || err).slice(0, 200);
     console.warn(`[SavvyScout] eBay Browse search failed query="${q.slice(0, 80)}" error=${msg}`);
     auditAlertScan({ phase: 'browse_search_error', query: q.slice(0, 80), message: msg });
+    if (options.throwOnError) throw err;
     return [];
   }
 
-  const rows = (data?.itemSummaries || []).map(normalizeEbayItemSummary);
   const saved = [];
   for (const row of rows) {
     if (!row?.itemId || !row?.title) continue;
+    if (listingMode === 'auction' && !row.isAuction) continue;
     try {
       const doc = await upsertEbayBrowseListing(row);
       if (doc) saved.push(doc);
@@ -121,8 +157,65 @@ async function searchEbayBrowseAndSave(query, limit = 5) {
   return saved;
 }
 
+/**
+ * Refresh the auction cache from authorized eBay Browse search.
+ * Seed queries keep ingest alive when the cache is empty or fully expired.
+ */
+async function refreshEbayAuctionCache(options = {}) {
+  const limit = Math.min(12, Math.max(1, Number(options.limit) || 8));
+  const delayMs = Math.max(0, Number(options.delayMs) || 1500);
+  let extraTitles = Array.isArray(options.extraTitles) ? options.extraTitles : [];
+
+  if (!extraTitles.length) {
+    try {
+      const { liveDiscoveryFilter } = require('../lib/listingProvenance');
+      const titleRows = await Auction.find(liveDiscoveryFilter())
+        .select('title')
+        .limit(20)
+        .lean();
+      extraTitles = titleRows.map((row) => row.title);
+    } catch (_err) {
+      extraTitles = [];
+    }
+  }
+
+  const queries = auctionSeedQueries(extraTitles);
+  const indexReport = await ensureMarketplaceListingIndex();
+  const summary = {
+    queries,
+    savedCount: 0,
+    queryResults: [],
+    errors: [],
+    index: {
+      uniquePresent: Boolean(indexReport.uniquePresent),
+      applied: Boolean(indexReport.applied),
+      pending: Boolean(indexReport.pending),
+    },
+  };
+
+  for (const query of queries) {
+    try {
+      const saved = await searchEbayBrowseAndSave(query, limit, {
+        listingMode: 'auction',
+        throwOnError: true,
+      });
+      summary.savedCount += saved.length;
+      summary.queryResults.push({ query, saved: saved.length });
+    } catch (err) {
+      const message = String(err?.message || err).slice(0, 200);
+      summary.errors.push({ query, message, status: err?.status || null });
+      console.warn(`[auction-ingest] Browse refresh failed query="${query}" error=${message}`);
+    }
+    if (delayMs) await sleep(delayMs);
+  }
+
+  return summary;
+}
+
 module.exports = {
   searchEbayBrowseAndSave,
+  searchEbayBrowseListings,
   upsertEbayBrowseListing,
+  refreshEbayAuctionCache,
   dealPotentialFromListing,
 };

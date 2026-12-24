@@ -99,8 +99,30 @@ class AuctionAggregator {
       aggLog(`🔍 Searching for "${searchTerm}" across all platforms...`);
       
       // Search all platforms in parallel
+      const { searchEbayBrowseListings } = require('./ebayBrowseIngestService');
+      const { mapEbayCondition } = require('../lib/ebayAuctionFields');
       const [eBayResults, mercariResults, facebookResults, offerUpResults] = await Promise.allSettled([
-        this.scraper.searchEBay(searchTerm, limitPerPlatform),
+        searchEbayBrowseListings(searchTerm, limitPerPlatform, { listingMode: 'auction' }).then((rows) =>
+          rows.filter((row) => row.itemEndDate).map((row) => ({
+            title: row.title,
+            description: row.title,
+            category: 'electronics',
+            condition: mapEbayCondition(row.condition),
+            marketplaceCondition: row.condition || null,
+            startingPrice: Number(row.currentBidPrice ?? row.price) || 0,
+            currentBid: Number(row.currentBidPrice ?? row.price) || 0,
+            bidCount: Number(row.bidCount) || 0,
+            endTime: row.itemEndDate,
+            images: row.imageUrl ? [{ url: row.imageUrl, alt: row.title }] : [],
+            source: {
+              platform: 'ebay',
+              externalId: row.itemId,
+              url: row.itemWebUrl,
+            },
+            isAuction: true,
+            status: 'active',
+          }))
+        ),
         this.scraper.searchMercari(searchTerm, limitPerPlatform),
         this.scraper.searchFacebook(searchTerm, limitPerPlatform),
         this.scraper.searchOfferUp(searchTerm, limitPerPlatform)
@@ -247,32 +269,14 @@ class AuctionAggregator {
 
   async refreshAuctionData() {
     try {
-      aggLog('🔄 Refreshing auction data...');
-      
-      const { liveDiscoveryFilter } = require('../lib/listingProvenance');
-      const titleRows = await Auction.find(liveDiscoveryFilter())
-        .select('title')
-        .limit(50)
-        .lean();
-      const searchTerms = [...new Set(titleRows.map((a) => String(a.title || '').split(' ')[0]).filter(Boolean))];
-      
-      let totalRefreshed = 0;
-      
-      for (const term of searchTerms.slice(0, 5)) { // Limit terms during beta
-        try {
-          const result = await this.searchAndSave(term, 3);
-          totalRefreshed += result.totalSaved;
-          aggLog(`✅ Refreshed ${term}: ${result.totalSaved} auctions`);
-          
-          // Add delay between searches to avoid rate limiting
-          await new Promise(resolve => setTimeout(resolve, 2000));
-        } catch (error) {
-          console.error(`Error refreshing ${term}:`, error?.message || error);
-        }
+      aggLog('🔄 Refreshing auction data from eBay Browse...');
+      const { refreshEbayAuctionCache } = require('./ebayBrowseIngestService');
+      const summary = await refreshEbayAuctionCache();
+      aggLog(`🎯 Total refreshed: ${summary.savedCount} auctions`);
+      if (summary.errors.length) {
+        console.warn(`[auction-ingest] ${summary.errors.length} Browse queries failed`);
       }
-      
-      aggLog(`🎯 Total refreshed: ${totalRefreshed} auctions`);
-      return totalRefreshed;
+      return summary.savedCount;
     } catch (error) {
       console.error('Error refreshing auction data:', error);
       return 0;
