@@ -3,6 +3,7 @@ const resell = require('./resellIntelligence');
 const item = require('./itemIntelligence');
 const proceeds = require('./marketplaceProceeds');
 const alerts = require('./scoutAlertSignals');
+const search = require('./searchIntelligence');
 
 module.exports = {
   ...coupon,
@@ -10,4 +11,5 @@ module.exports = {
   ...item,
   ...proceeds,
   ...alerts,
+  ...search,
 };
