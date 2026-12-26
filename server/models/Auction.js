@@ -26,6 +26,10 @@ const auctionSchema = new mongoose.Schema({
     enum: ['new', 'like-new', 'good', 'fair', 'poor'],
     required: true
   },
+  marketplaceCondition: {
+    type: String,
+    default: null
+  },
   startingPrice: {
     type: Number,
     required: true,
@@ -127,6 +131,10 @@ const auctionSchema = new mongoose.Schema({
     externalId: String,
     url: String
   },
+  sellerFeedbackPercent: Number,
+  sellerFeedbackCount: Number,
+  shippingSummary: String,
+  isAuction: { type: Boolean, default: false },
   aiScore: {
     dealPotential: {
       type: Number,

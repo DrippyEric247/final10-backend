@@ -4,7 +4,12 @@ const {
   liveDiscoveryFilter,
   resolveListingStatus,
 } = require('../lib/listingProvenance');
-const { getRetentionPolicy } = require('../config/retentionPolicy');
+const mongoose = require('mongoose');
+const {
+  getRetentionPolicy,
+  canApplyListingExpiration,
+  canApplyRateLimitTtl,
+} = require('../config/retentionPolicy');
 const { applyListingRetention } = require('../services/listingRetentionService');
 const SimpleScraper = require('../services/scrapers/SimpleScraper');
 
@@ -85,5 +90,35 @@ describe('retention policy defaults', () => {
     expect(policy.treatExpiredListingAsSale).toBe(false);
     const apply = await applyListingRetention();
     expect(apply.applied).toBe(false);
+  });
+
+  test('production expiration and TTL stay off unless explicit apply flags are set', () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevBeta = process.env.BETA_MODE;
+    const prevExpire = process.env.LISTING_EXPIRATION_APPLY;
+    const prevTtl = process.env.RATE_LIMIT_TTL_APPLY;
+    const prevReadyState = mongoose.connection.readyState;
+    const prevName = mongoose.connection.name;
+    process.env.NODE_ENV = 'production';
+    process.env.BETA_MODE = 'true';
+    delete process.env.LISTING_EXPIRATION_APPLY;
+    delete process.env.RATE_LIMIT_TTL_APPLY;
+    Object.defineProperty(mongoose.connection, 'readyState', { configurable: true, value: 1 });
+    Object.defineProperty(mongoose.connection, 'name', { configurable: true, value: 'test' });
+    expect(canApplyListingExpiration()).toBe(false);
+    expect(canApplyRateLimitTtl()).toBe(false);
+    process.env.LISTING_EXPIRATION_APPLY = 'true';
+    process.env.RATE_LIMIT_TTL_APPLY = 'true';
+    expect(canApplyListingExpiration()).toBe(true);
+    expect(canApplyRateLimitTtl()).toBe(true);
+    Object.defineProperty(mongoose.connection, 'readyState', { configurable: true, value: prevReadyState });
+    Object.defineProperty(mongoose.connection, 'name', { configurable: true, value: prevName });
+    process.env.NODE_ENV = prevEnv;
+    if (prevBeta === undefined) delete process.env.BETA_MODE;
+    else process.env.BETA_MODE = prevBeta;
+    if (prevExpire === undefined) delete process.env.LISTING_EXPIRATION_APPLY;
+    else process.env.LISTING_EXPIRATION_APPLY = prevExpire;
+    if (prevTtl === undefined) delete process.env.RATE_LIMIT_TTL_APPLY;
+    else process.env.RATE_LIMIT_TTL_APPLY = prevTtl;
   });
 });

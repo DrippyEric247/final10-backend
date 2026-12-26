@@ -146,7 +146,7 @@ async function runSavvyScoutAlertScan() {
       $or: [{ eligibleAt: null }, { eligibleAt: { $lte: now } }],
       $and: [{ $or: [{ nextScanAt: null }, { nextScanAt: { $lte: now } }] }],
     })
-      .select('name keywords user minConfidence maxPrice eligibleAt nextScanAt effectiveSpeedTier speedLabel')
+      .select('name keywords user minConfidence maxPrice eligibleAt nextScanAt effectiveSpeedTier speedLabel isActive')
       .sort({ effectiveSpeedTier: -1, nextScanAt: 1, updatedAt: -1 })
       .lean();
 

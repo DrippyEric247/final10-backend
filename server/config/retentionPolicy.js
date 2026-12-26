@@ -37,7 +37,40 @@ function isBetaRetentionRuntime() {
   return isBetaMode() || !isProduction();
 }
 
+function connectedDatabaseName() {
+  try {
+    const mongoose = require('mongoose');
+    if (mongoose.connection && mongoose.connection.readyState === 1) {
+      return String(mongoose.connection.name || '');
+    }
+  } catch (_err) {
+    // Policy checks can run before Mongo is connected.
+  }
+  return '';
+}
+
+function isProductionDatabaseRuntime() {
+  // Railway production currently has BETA_MODE=true and NODE_ENV=production,
+  // the same pair used by Railway beta. The production database name is the
+  // reliable discriminator: production uses `test`, beta uses `final10_beta`.
+  return connectedDatabaseName() === 'test';
+}
+
+function canApplyListingExpiration() {
+  if (isProductionDatabaseRuntime()) return getRetentionPolicy().listingExpirationApply;
+  return isBetaRetentionRuntime();
+}
+
+function canApplyRateLimitTtl() {
+  const policy = getRetentionPolicy();
+  if (isProductionDatabaseRuntime()) return envFlag('RATE_LIMIT_TTL_APPLY');
+  return isBetaRetentionRuntime() && policy.rateLimitTtlEnabled;
+}
+
 module.exports = {
   getRetentionPolicy,
   isBetaRetentionRuntime,
+  isProductionDatabaseRuntime,
+  canApplyListingExpiration,
+  canApplyRateLimitTtl,
 };

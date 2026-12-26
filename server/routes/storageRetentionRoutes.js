@@ -4,7 +4,7 @@ const { requireAdminAccess } = require('../middleware/requireRole');
 const { buildStorageRetentionReport } = require('../services/storageRetentionReportService');
 const { expireEndedAuctions } = require('../services/auctionExpirationService');
 const { applyListingRetention } = require('../services/listingRetentionService');
-const { isBetaRetentionRuntime } = require('../config/retentionPolicy');
+const { canApplyListingExpiration } = require('../config/retentionPolicy');
 
 const router = express.Router();
 
@@ -29,10 +29,10 @@ router.post('/expire-preview', auth, requireAdminAccess(), async (_req, res) => 
 
 router.post('/expire-apply-beta', auth, requireAdminAccess(), async (_req, res) => {
   try {
-    if (!isBetaRetentionRuntime()) {
+    if (!canApplyListingExpiration()) {
       return res.status(403).json({
         ok: false,
-        message: 'Auction expiration apply is limited to beta until founder production approval.',
+        message: 'Auction expiration apply is held until explicit founder approval.',
       });
     }
     const result = await expireEndedAuctions({ dryRun: false });

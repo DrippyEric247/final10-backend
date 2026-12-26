@@ -92,6 +92,21 @@ describe('Alert activation + scheduling', () => {
     expect(isAlertEligibleForScan({ isActive: true })).toBe(true);
   });
 
+  it('D2 — lean scanner projection without isActive stays eligible when due', () => {
+    const past = new Date(Date.now() - 1000);
+    expect(isAlertEligibleForScan({ eligibleAt: past, nextScanAt: past })).toBe(true);
+  });
+
+  it('D3 — explicitly inactive alerts are not eligible', () => {
+    const past = new Date(Date.now() - 1000);
+    expect(isAlertEligibleForScan({ isActive: false, eligibleAt: past, nextScanAt: past })).toBe(false);
+  });
+
+  it('D4 — background scanner projection includes isActive before eligibility filtering', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '../services/savvyScoutAlertScanner.js'), 'utf8');
+    expect(src).toMatch(/\.select\('[^']*isActive[^']*'\)/);
+  });
+
   it('E — upgrade accelerates nextScanAt', () => {
     const alert = {
       createdAt: new Date(Date.now() - 3600000),

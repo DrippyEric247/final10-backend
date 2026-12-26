@@ -504,12 +504,12 @@ async function onMongoConnected() {
     if (isProduction()) process.exit(1);
   }
 
-  const { isBetaRetentionRuntime, getRetentionPolicy } = require('./config/retentionPolicy');
+  const { canApplyListingExpiration, canApplyRateLimitTtl } = require('./config/retentionPolicy');
   const { ensureRateLimitTtl } = require('./lib/rateLimitTtl');
   const { expireEndedAuctions } = require('./services/auctionExpirationService');
 
   try {
-    const applyTtl = isBetaRetentionRuntime() && getRetentionPolicy().rateLimitTtlEnabled;
+    const applyTtl = canApplyRateLimitTtl();
     const ttlReport = await ensureRateLimitTtl({ apply: applyTtl });
     console.log(
       `[rate-limit-ttl] apply=${applyTtl} ttlPresent=${Boolean(ttlReport.ttlPresent)} applied=${Boolean(ttlReport.applied)} pending=${Boolean(ttlReport.pending)}`
@@ -521,7 +521,7 @@ async function onMongoConnected() {
   // Initialize auction aggregator
   const auctionAggregator = new AuctionAggregator();
 
-  if (isBetaRetentionRuntime()) {
+  if (canApplyListingExpiration()) {
     cron.schedule('*/10 * * * *', async () => {
       try {
         const leased = await withJobLease(
@@ -551,9 +551,9 @@ async function onMongoConnected() {
           console.warn('[boot] auction expiration failed:', err?.message || err);
         });
     }, 20_000);
-    console.log('⏰ Auction expiration enabled for beta/dev. Expired listings become ended, never sold.');
+    console.log('⏰ Auction expiration enabled. Expired listings become ended, never sold.');
   } else {
-    console.log('⏸ Auction expiration apply is held for production pending founder approval.');
+    console.log('⏸ Auction expiration apply is held pending explicit founder approval.');
   }
 
   if (isAuctionCronRefreshEnabled()) {
