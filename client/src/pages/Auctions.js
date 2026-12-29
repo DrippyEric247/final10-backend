@@ -497,8 +497,9 @@ export default function Auctions() {
           let banner = null;
           if (searchData.warning) banner = searchData.warning;
           else if (searchData.mock) {
-            banner =
-              "Live eBay inventory is temporarily unavailable. Showing sample deals until marketplace auth is restored.";
+            banner = searchData.demo
+              ? "Labeled demo listings only. These are not live marketplace results."
+              : "Live eBay inventory is temporarily unavailable. Please try again shortly.";
           } else if (searchData.stale) banner = "Showing cached marketplace results.";
 
           let raw = searchData.items || [];
@@ -568,7 +569,7 @@ export default function Auctions() {
           return;
         }
         setMarketBanner(
-          "Marketplace search is temporarily unavailable. Try again in a moment — sample deals may appear when auth is restored."
+          "Live marketplace results are temporarily unavailable. Please try again shortly."
         );
         setError(null);
         setRefreshPhase("live");
