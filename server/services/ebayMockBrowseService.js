@@ -75,5 +75,5 @@ function buildMockBrowseResponse({
 module.exports = {
   buildMockBrowseResponse,
   MOCK_FALLBACK_WARNING:
-    'Live eBay inventory is temporarily unavailable. Showing sample deals until marketplace auth is restored.',
+    'Labeled demo listings only. These are not live marketplace results.',
 };

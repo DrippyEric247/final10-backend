@@ -62,7 +62,7 @@ function messageForStatus(status, body) {
 function tokenUnavailableError() {
   return Object.assign(
     new Error(
-      'Marketplace credentials are temporarily unavailable. Showing sample deals.'
+      'Marketplace credentials are temporarily unavailable. Live results cannot be loaded right now.'
     ),
     {
       status: 503,
