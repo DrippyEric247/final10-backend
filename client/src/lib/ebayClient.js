@@ -24,8 +24,12 @@ function nextDelayMs(attempt, retryAfterSec) {
 
 export function ebayFriendlyMessage(error, fallback = "Marketplace request failed. Try again shortly.") {
   const { status, code } = parseApiError(error);
-  if (status === 429 || code === "RATE_LIMIT" || code === "RATE_LIMITED") {
+  if (status === 429 || code === "RATE_LIMIT" || code === "RATE_LIMITED" || code === "MARKETPLACE_RATE_LIMITED") {
     return SAVVY_SCOUT_RATE_LIMIT_USER_MESSAGE;
+  }
+  if (code === "MARKETPLACE_TEMPORARILY_LIMITED") {
+    const { message } = parseApiError(error);
+    return message || "Live marketplace results are temporarily unavailable.";
   }
   if (status === 503 || status === 502 || status === 504) {
     return "The marketplace is temporarily busy. Please retry in a few moments.";

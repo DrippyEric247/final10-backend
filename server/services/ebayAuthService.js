@@ -11,11 +11,9 @@ let lastSuccessfulScope = null;
 const TOKEN_RETRY_ATTEMPTS = 3;
 const TOKEN_RETRY_BASE_MS = 400;
 
-const DEFAULT_SCOPES = [
-  'https://api.ebay.com/oauth/api_scope/buy.browse',
-  'https://api.ebay.com/oauth/api_scope/buy.item.feed',
-  'https://api.ebay.com/oauth/api_scope',
-];
+// Browse public search uses the client-credentials application scope.
+// buy.browse and buy.item.feed are not valid for this grant and return invalid_scope.
+const CLIENT_CREDENTIALS_SCOPE = 'https://api.ebay.com/oauth/api_scope';
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -54,11 +52,22 @@ function getEbayOAuthConfig() {
 }
 
 function getScopeCandidates(configuredScope) {
-  const list = [...DEFAULT_SCOPES];
-  if (configuredScope && !list.includes(configuredScope)) {
-    list.push(configuredScope);
+  const parts = String(configuredScope || '')
+    .split(/\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const list = [];
+  // Client-credentials Browse access uses the public application scope.
+  // Ignore user-grant scopes such as buy.browse when they appear in EBAY_SCOPE.
+  if (parts.includes(CLIENT_CREDENTIALS_SCOPE) || parts.length === 0) {
+    list.push(CLIENT_CREDENTIALS_SCOPE);
+  } else if (!parts.some((part) => /\/buy\.(browse|item\.feed)$/i.test(part))) {
+    list.push(parts.join(' '));
+    list.push(CLIENT_CREDENTIALS_SCOPE);
+  } else {
+    list.push(CLIENT_CREDENTIALS_SCOPE);
   }
-  return list;
+  return [...new Set(list)];
 }
 
 function parseTokenErrorBody(data, status) {
@@ -144,7 +153,8 @@ async function requestAppTokenForScope(config, scope, attempt) {
 
 /**
  * Obtain a client-credentials app token (cached). Returns null when credentials
- * are missing or all scopes/retries fail — callers should use mock Browse fallback.
+ * are missing or the application scope fails. Callers must report live results
+ * as unavailable instead of substituting mock listings.
  */
 async function getEbayAppToken(options = {}) {
   const { forceRefresh = false } = options;
@@ -258,7 +268,7 @@ function logEbayAuthStartupCheck() {
   if (!status.credentialsConfigured) {
     warn('EBAY_AUTH_STARTUP', {
       message:
-        'EBAY_CLIENT_ID or EBAY_CLIENT_SECRET missing — Browse routes will use mock/trending fallback.',
+        'EBAY_CLIENT_ID or EBAY_CLIENT_SECRET missing — live Browse search will report marketplace results as unavailable.',
     });
   }
   if (!status.redirectUriConfigured) {
