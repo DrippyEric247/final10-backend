@@ -10,6 +10,9 @@ const PRODUCT_RULES = [
   { re: /\bjordan\s*1\b|\baj1\b/i, brand: "Jordan", model: "Air Jordan 1", category: "sneakers", productType: "sneaker" },
   { re: /\bjordan\s*11\b/i, brand: "Jordan", model: "Air Jordan 11", category: "sneakers", productType: "sneaker" },
   { re: /\brolex\s+submariner\b|\b126610ln\b/i, brand: "Rolex", model: "Submariner", category: "watches", productType: "watch" },
+  { re: /\bnintendo\s*switch\b|\bswitch\s*oled\b/i, brand: "Nintendo", model: "Switch", category: "electronics", productType: "console" },
+  { re: /\bpokemon\b|\bpokémon\b|\bcharizard\b/i, brand: "Pokemon", model: "Pokemon cards", category: "cards", productType: "collectible" },
+  { re: /\bmacbook\b/i, brand: "Apple", model: "MacBook", category: "electronics", productType: "laptop" },
 ];
 
 function money(value) {

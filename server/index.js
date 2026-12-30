@@ -306,6 +306,7 @@ app.use('/api/events', require('./routes/eventsRoutes'));
 app.use('/api/savvy-watch', require('./routes/savvyWatchRoutes'));
 app.use('/api/savvy-predictions', require('./routes/savvyPredictionsRoutes'));
 app.use('/api/savvy-core/ai', require('./routes/savvyAiGatewayRoutes'));
+app.use('/api/savvy-core/market-awareness', require('./routes/savvyMarketAwarenessRoutes'));
 app.use('/api/savvy-core', require('./routes/savvyCoreRoutes'));
 app.use('/api/savvy-core-proof', require('./routes/savvyCoreProofRoutes'));
 app.use('/api/savvytrip-core', require('./routes/savvyTripCoreRoutes'));

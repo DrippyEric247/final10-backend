@@ -49,6 +49,7 @@ import { fetchEbaySearch, fetchEbayFinal10, ebayFriendlyMessage } from "../lib/e
 import { cacheKeyForAuctions, readAuctionSearchCache, writeAuctionSearchCache } from "../lib/ebaySearchCache";
 import { ANALYTICS_EVENTS, trackEvent, trackUpgradeClicked } from "../lib/analytics";
 import DealPhilosophyBanner from "../components/navigation/DealPhilosophyBanner";
+import MarketAwarenessPanel from "../components/search/MarketAwarenessPanel";
 
 const pageWrap = {
   maxWidth: "900px",
@@ -1621,6 +1622,12 @@ export default function Auctions() {
           ))}
         </div>
       </section>
+      {String(marketSearchKeywords || auctionsFetchQuery || "").trim() ? (
+        <MarketAwarenessPanel
+          query={String(marketSearchKeywords || auctionsFetchQuery || "").trim()}
+          items={sniperItems}
+        />
+      ) : null}
       <div
         style={{
           background: "#0f1222",

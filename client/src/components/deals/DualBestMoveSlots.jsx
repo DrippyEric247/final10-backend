@@ -12,6 +12,8 @@ import {
 import { resolveDirectItemUrl } from '../../lib/bestMoveListingValidation';
 import ScoutCouponBreakdown from '../scoutIntelligence/ScoutCouponBreakdown';
 import BestMoveBetaBanner from './BestMoveBetaBanner';
+import { explainBestMoveCoverage } from '../../lib/marketAwarenessApi';
+import { useEffect, useState } from 'react';
 
 function toMoney(value) {
   const amount = Number(value);
@@ -94,6 +96,34 @@ function ResellSlot({ selection, onView }) {
   );
 }
 
+function BestMoveCoverageNote({ item, price }) {
+  const [note, setNote] = useState("Best Move is the best verified option within Final10's current marketplace coverage.");
+  useEffect(() => {
+    let stopped = false;
+    if (!item) return undefined;
+    explainBestMoveCoverage({
+      itemId: item.itemId || item.id,
+      title: item.title,
+      price,
+      marketValue: item.marketValue,
+      bidCount: item.bidCount,
+      condition: item.condition,
+      secondsRemaining: item.secondsRemaining,
+    })
+      .then((payload) => {
+        if (stopped) return;
+        const explanation = payload?.result?.explanation;
+        const coverage = payload?.coverageLabel || note;
+        setNote(explanation ? `${coverage} ${explanation}` : coverage);
+      })
+      .catch(() => {});
+    return () => {
+      stopped = true;
+    };
+  }, [item, price]);
+  return <p className="text-xs leading-relaxed text-slate-300">{note}</p>;
+}
+
 function RecommendationSlot({ title, selection, emptyMessage, liveTick, format, onView }) {
   const qualifying = Boolean(selection?.qualifying && selection?.item);
   if (!qualifying) {
@@ -170,6 +200,7 @@ function RecommendationSlot({ title, selection, emptyMessage, liveTick, format, 
               {selection.reason}
             </p>
           ) : null}
+          <BestMoveCoverageNote item={item} price={price} />
           <button
             type="button"
             className="qscc-savvy-btn qscc-savvy-btn--buy mt-auto self-start"

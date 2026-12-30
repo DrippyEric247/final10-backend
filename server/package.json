@@ -8,6 +8,7 @@
     "dev": "nodemon index.js",
     "test": "jest",
     "test:ai-gateway": "node --experimental-vm-modules node_modules/jest/bin/jest.js __tests__/savvyAiGatewayV1.test.js --runInBand",
+    "test:market-awareness": "node --experimental-vm-modules node_modules/jest/bin/jest.js __tests__/savvyMarketAwarenessV1.test.js --runInBand",
     "test:economy": "jest __tests__/economy-integrity.test.js --testTimeout=120000",
     "test:referral": "jest __tests__/referral-integrity.test.js --testTimeout=120000",
     "test:battle-pass-trust": "jest __tests__/battle-pass-trust.test.js --testTimeout=120000",

@@ -15,6 +15,7 @@ import {
   selectTripleBestMoves,
 } from '../../lib/bestMoveSelection';
 import DualBestMoveSlots from './DualBestMoveSlots';
+import MarketAwarenessPanel from '../search/MarketAwarenessPanel';
 import ListingCardImage from '../listings/ListingCardImage';
 import { NO_PERFECT_MATCH_MESSAGE } from '../../lib/bestMoveFallbackConfig';
 import { isBestMoveDisplayable, resolveDirectItemUrl } from '../../lib/bestMoveListingValidation';
@@ -830,6 +831,10 @@ export default function QuickSnipesSavvyResults({
         <div className="mb-4 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-100" role="status">
           {banner}
         </div>
+      ) : null}
+
+      {searchQuery ? (
+        <MarketAwarenessPanel query={searchQuery} category={category} items={items} />
       ) : null}
 
       {mode === 'best_move' && dualMoves ? (
