@@ -1,3 +1,8 @@
 {
+  "redirects": [
+    { "source": "/favicon.svg", "destination": "/favicon.ico", "permanent": false },
+    { "source": "/icon-192.svg", "destination": "/icon-192.png", "permanent": false },
+    { "source": "/icon-512.svg", "destination": "/icon-512.png", "permanent": false }
+  ],
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }
