@@ -28,7 +28,7 @@ export default function FounderStockXBestMoveNotes({ auction, buyNow, resell }) 
     return () => {
       stopped = true;
     };
-  }, [allowed, auction?.item?.itemId, buyNow?.item?.itemId, resell?.item?.itemId, auction?.item?.title, buyNow?.item?.title]);
+  }, [allowed, auction?.item, buyNow?.item, resell?.item]);
 
   if (!allowed) return null;
 

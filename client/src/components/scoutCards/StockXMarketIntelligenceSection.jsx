@@ -52,7 +52,7 @@ export default function StockXMarketIntelligenceSection({ listing, flipped }) {
     return () => {
       stopped = true;
     };
-  }, [allowed, flipped, listing?.listingId, listing?.title, listing?.price, listing?.size]);
+  }, [allowed, flipped, listing]);
 
   if (!allowed) return null;
 
