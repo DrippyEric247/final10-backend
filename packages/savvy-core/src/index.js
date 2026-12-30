@@ -11,3 +11,4 @@ export * from "./config/accountProgression.js";
 export * from "./config/scoutBranding.js";
 export * from "./core/index.js";
 export * from "./intelligence/index.js";
+export * from "./ai/index.js";

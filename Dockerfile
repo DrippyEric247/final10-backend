@@ -9,6 +9,7 @@ FROM node:20-bullseye-slim
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY server/ ./
+COPY packages/savvy-core ./packages/savvy-core
 
 ENV NODE_ENV=production
 ENV NODE_OPTIONS=--max-old-space-size=512

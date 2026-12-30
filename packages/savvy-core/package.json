@@ -80,6 +80,10 @@
     "./intelligence": {
       "import": "./src/intelligence/index.js",
       "default": "./src/intelligence/index.js"
+    },
+    "./ai": {
+      "import": "./src/ai/index.js",
+      "default": "./src/ai/index.js"
     }
   },
   "scripts": {
