@@ -1,0 +1,90 @@
+import { money } from "./identity.js";
+
+const STOCKX_FEE_RATE = 0.095;
+
+function round2(value) {
+  return Math.round(Number(value) * 100) / 100;
+}
+
+export function estimateAcquisitionCost(listing = {}) {
+  const itemPrice = money(listing.price ?? listing.currentBidPrice ?? listing.buyNowPrice ?? listing.currentBid);
+  const shippingKnown = listing.shippingCost != null || listing.freeShipping === true || listing.shippingKnown === true;
+  const shipping = listing.freeShipping ? 0 : money(listing.shippingCost);
+  if (itemPrice == null) {
+    return { itemPrice: null, shipping: null, shippingKnown: false, total: null, complete: false };
+  }
+  if (!shippingKnown || (shipping == null && !listing.freeShipping)) {
+    return { itemPrice, shipping: null, shippingKnown: false, total: itemPrice, complete: false };
+  }
+  return {
+    itemPrice,
+    shipping: shipping || 0,
+    shippingKnown: true,
+    total: round2(itemPrice + (shipping || 0)),
+    complete: true,
+  };
+}
+
+export function buildResaleSpread({ listing = {}, market = {}, feeRate = STOCKX_FEE_RATE } = {}) {
+  const acquisition = estimateAcquisitionCost(listing);
+  const highestBid = money(market.highestBidAmount);
+  const lowestAsk = money(market.lowestAskAmount);
+  const sellFaster = money(market.sellFasterAmount);
+  const earnMore = money(market.earnMoreAmount);
+
+  const quickGross = acquisition.total != null && highestBid != null ? round2(highestBid - acquisition.total) : null;
+  const longerGross = acquisition.total != null && lowestAsk != null ? round2(lowestAsk - acquisition.total) : null;
+
+  const feeEvidence = Number.isFinite(feeRate) && feeRate > 0;
+  const shippingEvidence = acquisition.complete;
+  let quickNet = null;
+  let longerNet = null;
+  if (feeEvidence && shippingEvidence && highestBid != null) {
+    quickNet = round2(highestBid - round2(highestBid * feeRate) - acquisition.total);
+  }
+  if (feeEvidence && shippingEvidence && lowestAsk != null) {
+    longerNet = round2(lowestAsk - round2(lowestAsk * feeRate) - acquisition.total);
+  }
+
+  const missing = [];
+  if (acquisition.itemPrice == null) missing.push("eBay price");
+  if (!acquisition.shippingKnown) missing.push("eBay shipping");
+  if (highestBid == null) missing.push("StockX highest bid");
+  if (lowestAsk == null) missing.push("StockX lowest ask");
+  if (!feeEvidence) missing.push("StockX fee evidence");
+
+  return {
+    acquisition,
+    highestBid,
+    lowestAsk,
+    sellFaster,
+    earnMore,
+    currency: market.currencyCode || listing.currency || "USD",
+    quickResale: {
+      label: "Potential quick resale opportunity",
+      basis: "StockX highest bid is a live bid, not a completed sale.",
+      grossSpread: quickGross,
+      estimatedNetProfit: quickNet,
+      guaranteed: false,
+    },
+    longerTermResale: {
+      label: "Potential longer-term resale opportunity",
+      basis: "StockX lowest ask is a current asking price, not a completed sale.",
+      grossSpread: longerGross,
+      estimatedNetProfit: longerNet,
+      sellFasterAmount: sellFaster,
+      earnMoreAmount: earnMore,
+      guaranteed: false,
+    },
+    purchaseOpportunity: {
+      label: "Best purchase opportunity",
+      ebayBelowLowestAsk: acquisition.itemPrice != null && lowestAsk != null ? acquisition.itemPrice < lowestAsk : null,
+      guaranteed: false,
+    },
+    feeRateUsed: feeEvidence ? feeRate : null,
+    feeClaim: feeEvidence ? "estimate_from_public_rate_card" : "insufficient",
+    missing,
+    bidsAreNotSales: true,
+    asksAreNotSales: true,
+  };
+}

@@ -88,6 +88,10 @@
     "./marketAwareness": {
       "import": "./src/marketAwareness/index.js",
       "default": "./src/marketAwareness/index.js"
+    },
+    "./marketplaceIntelligence": {
+      "import": "./src/marketplaceIntelligence/index.js",
+      "default": "./src/marketplaceIntelligence/index.js"
     }
   },
   "scripts": {

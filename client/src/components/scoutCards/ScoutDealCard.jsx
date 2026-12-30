@@ -13,6 +13,7 @@ import { DEAL_CARD_TUTORIAL_STARTED, PLAY_DEAL_CARD_TUTORIAL } from "../../lib/d
 import { dealCardImageUrl } from "../../lib/dealCardImageUrl";
 import { DealCardFlipTutorialPortal, useFlipDemo } from "./DealCardFlipTutorial";
 import SavvyCashbackPreview from "../wallet/SavvyCashbackPreview";
+import StockXMarketIntelligenceSection from "./StockXMarketIntelligenceSection";
 import "./scoutCards.css";
 
 const PARTICLE_COUNT = { common: 0, rare: 4, epic: 5, legendary: 6, mythic: 6 };
@@ -503,6 +504,8 @@ function ScoutDealCard({
                   </p>
                 </section>
               ) : null}
+
+              <StockXMarketIntelligenceSection listing={listing} flipped={flipped} />
 
               <section className="scout-back-section" aria-label="Product identity">
                 <h3>Product identity</h3>

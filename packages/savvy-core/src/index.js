@@ -13,3 +13,4 @@ export * from "./core/index.js";
 export * from "./intelligence/index.js";
 export * from "./ai/index.js";
 export * from "./marketAwareness/index.js";
+export * from "./marketplaceIntelligence/index.js";

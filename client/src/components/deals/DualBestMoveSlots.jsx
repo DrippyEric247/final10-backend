@@ -13,6 +13,7 @@ import { resolveDirectItemUrl } from '../../lib/bestMoveListingValidation';
 import ScoutCouponBreakdown from '../scoutIntelligence/ScoutCouponBreakdown';
 import BestMoveBetaBanner from './BestMoveBetaBanner';
 import { explainBestMoveCoverage } from '../../lib/marketAwarenessApi';
+import FounderStockXBestMoveNotes from './FounderStockXBestMoveNotes';
 import { useEffect, useState } from 'react';
 
 function toMoney(value) {
@@ -259,6 +260,7 @@ export default function DualBestMoveSlots({
           onView={onView}
         />
       </div>
+      <FounderStockXBestMoveNotes auction={auction} buyNow={buyNow} resell={resell} />
     </section>
   );
 }
