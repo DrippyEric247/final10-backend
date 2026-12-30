@@ -48,7 +48,12 @@ function SlotShell({ title, children }) {
 function EmptySlot({ title, message }) {
   return (
     <SlotShell title={title}>
-      <p className="p-4 text-sm text-slate-300 leading-relaxed">{message}</p>
+      <div className="p-4 flex flex-col gap-2">
+        <p className="text-sm text-slate-300 leading-relaxed">{message}</p>
+        <p className="text-xs leading-relaxed text-slate-400">
+          Best Move is the best verified option within Final10's current marketplace coverage.
+        </p>
+      </div>
     </SlotShell>
   );
 }
@@ -96,20 +101,23 @@ function ResellSlot({ selection, onView }) {
   );
 }
 
-function BestMoveCoverageNote({ item, price }) {
+function BestMoveCoverageNote({ item, price, format }) {
   const [note, setNote] = useState("Best Move is the best verified option within Final10's current marketplace coverage.");
   useEffect(() => {
     let stopped = false;
     if (!item) return undefined;
-    explainBestMoveCoverage({
+    const evidence = {
       itemId: item.itemId || item.id,
       title: item.title,
       price,
       marketValue: item.marketValue,
-      bidCount: item.bidCount,
       condition: item.condition,
-      secondsRemaining: item.secondsRemaining,
-    })
+    };
+    if (format === 'auction') {
+      evidence.bidCount = item.bidCount;
+      evidence.secondsRemaining = item.secondsRemaining;
+    }
+    explainBestMoveCoverage(evidence)
       .then((payload) => {
         if (stopped) return;
         const explanation = payload?.result?.explanation;
@@ -120,7 +128,7 @@ function BestMoveCoverageNote({ item, price }) {
     return () => {
       stopped = true;
     };
-  }, [item, price]);
+  }, [item, price, format]);
   return <p className="text-xs leading-relaxed text-slate-300">{note}</p>;
 }
 
@@ -200,7 +208,7 @@ function RecommendationSlot({ title, selection, emptyMessage, liveTick, format, 
               {selection.reason}
             </p>
           ) : null}
-          <BestMoveCoverageNote item={item} price={price} />
+          <BestMoveCoverageNote item={item} price={price} format={format} />
           <button
             type="button"
             className="qscc-savvy-btn qscc-savvy-btn--buy mt-auto self-start"
