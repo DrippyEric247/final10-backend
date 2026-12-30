@@ -113,7 +113,7 @@ function BestMoveCoverageNote({ item, price }) {
       .then((payload) => {
         if (stopped) return;
         const explanation = payload?.result?.explanation;
-        const coverage = payload?.coverageLabel || note;
+        const coverage = payload?.coverageLabel || "Best Move is the best verified option within Final10's current marketplace coverage.";
         setNote(explanation ? `${coverage} ${explanation}` : coverage);
       })
       .catch(() => {});
