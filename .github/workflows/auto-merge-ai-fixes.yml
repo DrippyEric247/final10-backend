@@ -10,174 +10,232 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  checks: read
+  statuses: read
 
 jobs:
   auto-merge:
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: 🔍 Check PR Requirements
         id: check-pr
         uses: actions/github-script@v7
         with:
           script: |
-            const { data: pr } = context.payload.pull_request;
-            
-            // Check if this is an AI-generated PR
-            const isAiGenerated = pr.title.includes('AI Fix') || 
-                                 pr.labels.some(label => label.name === 'ai-generated');
-            
-            if (!isAiGenerated) {
-              console.log('Not an AI-generated PR, skipping auto-merge');
+            const skip = (reason) => {
+              console.log(reason);
               core.setOutput('should_merge', 'false');
-              return;
+            };
+
+            // pull_request payload is the PR object itself.
+            // The previous `const { data: pr } = context.payload.pull_request`
+            // made `pr` undefined and crashed on `pr.title`.
+            const payloadPr = context.payload.pull_request;
+            if (!payloadPr || !payloadPr.number) {
+              return skip('No pull request on this event, skipping auto-merge');
             }
-            
-            // Check if PR is approved (if required)
+
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: payloadPr.number
+            });
+
+            const labels = pr.labels || [];
+            const isAiGenerated = (pr.title || '').includes('AI Fix') ||
+              labels.some(label => label.name === 'ai-generated');
+
+            if (!isAiGenerated) {
+              return skip('Not an AI-generated PR, skipping auto-merge');
+            }
+
+            const base = pr.base && pr.base.ref;
+            if (base === 'main' || base === 'production') {
+              return skip(`Refusing auto-merge into ${base}. Production deployment requires explicit founder action.`);
+            }
+
             const { data: reviews } = await github.rest.pulls.listReviews({
               owner: context.repo.owner,
               repo: context.repo.repo,
               pull_number: pr.number
             });
-            
-            const hasApproval = reviews.some(review => review.state === 'APPROVED');
-            
-            // Check if CI checks are passing
+
+            const founderLogin = context.repo.owner;
+            const latestByUser = new Map();
+            for (const review of reviews) {
+              if (!review.user || !review.user.login) continue;
+              latestByUser.set(review.user.login, review);
+            }
+            const founderReview = latestByUser.get(founderLogin);
+            const hasFounderApproval = Boolean(founderReview && founderReview.state === 'APPROVED');
+
+            if (!hasFounderApproval) {
+              return skip('Explicit founder approval is required before merge. Skipping auto-merge.');
+            }
+
             const { data: checks } = await github.rest.checks.listForRef({
               owner: context.repo.owner,
               repo: context.repo.repo,
               ref: pr.head.sha
             });
-            
-            const allChecksPassing = checks.check_runs.every(check => 
-              check.conclusion === 'success' || check.conclusion === 'skipped'
+
+            const relevantChecks = (checks.check_runs || []).filter(check =>
+              check.name !== 'auto-merge' && check.name !== 'Auto-Merge AI Fixes'
             );
-            
-            // Auto-merge criteria
-            const shouldMerge = pr.mergeable && 
-                               pr.mergeable_state === 'clean' && 
+            const allChecksPassing = relevantChecks.every(check =>
+              check.conclusion === 'success' || check.conclusion === 'skipped' || check.conclusion === 'neutral'
+            );
+
+            const { data: combined } = await github.rest.repos.getCombinedStatusForRef({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: pr.head.sha
+            });
+            const betaFrontend = (combined.statuses || []).find(status =>
+              status.context === 'Vercel – final10-beta'
+            );
+            const betaFrontendOk = base !== 'beta' || (betaFrontend && betaFrontend.state === 'success');
+
+            // Non-draft is not approval. Founder review is required.
+            const shouldMerge = Boolean(pr.mergeable) &&
+                               pr.draft === false &&
                                allChecksPassing &&
-                               (hasApproval || pr.draft === false); // Auto-merge if not draft and checks pass
-            
+                               betaFrontendOk &&
+                               hasFounderApproval;
+
             console.log(`AI PR #${pr.number} merge criteria:`);
+            console.log(`- Base: ${base}`);
             console.log(`- Mergeable: ${pr.mergeable}`);
             console.log(`- State: ${pr.mergeable_state}`);
             console.log(`- Checks: ${allChecksPassing}`);
-            console.log(`- Approved: ${hasApproval}`);
+            console.log(`- Beta frontend: ${betaFrontendOk}`);
+            console.log(`- Founder approved: ${hasFounderApproval}`);
             console.log(`- Draft: ${pr.draft}`);
-            
+
             core.setOutput('should_merge', shouldMerge.toString());
-      
+            core.setOutput('pr_number', String(pr.number));
+            core.setOutput('base_ref', base || '');
+
       - name: 🔄 Auto-Merge PR
         if: steps.check-pr.outputs.should_merge == 'true'
         uses: actions/github-script@v7
         with:
           script: |
-            const { data: pr } = context.payload.pull_request;
-            
-            console.log(`🤖 Auto-merging AI-generated PR #${pr.number}`);
-            
+            const payloadPr = context.payload.pull_request;
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: payloadPr.number
+            });
+
+            if (pr.base.ref === 'main' || pr.base.ref === 'production') {
+              core.setFailed(`Refusing auto-merge into ${pr.base.ref}. Production deployment requires explicit founder action.`);
+              return;
+            }
+
+            console.log(`Auto-merging founder-approved AI PR #${pr.number} into ${pr.base.ref}`);
+
             try {
-              // Merge the PR
               const { data: mergeResult } = await github.rest.pulls.merge({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 pull_number: pr.number,
-                commit_title: `🤖 Auto-merge: ${pr.title}`,
+                commit_title: `Auto-merge: ${pr.title}`,
                 merge_method: 'squash'
               });
-              
-              console.log(`✅ Successfully merged PR #${pr.number}`);
-              
-              // Comment on PR
+
+              console.log(`Successfully merged PR #${pr.number}`);
+
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: pr.number,
-                body: |
-                  🤖 **Auto-Merged by AI System**
-                  This AI-generated fix has been automatically merged and deployed.
-                  **Merge Details:**
-                  - ✅ Merged: ${mergeResult.merged}
-                  - ✅ SHA: `${mergeResult.sha}`
-                  - ✅ Method: ${mergeResult.merge_method}
-                  The related issue will be automatically closed.
+                body: [
+                  '**Auto-merged after explicit founder approval**',
+                  '',
+                  `This AI-generated pull request was merged into \`${pr.base.ref}\`.`,
+                  'This merge does not deploy production. Production still requires a separate founder approval.',
+                  '',
+                  '**Merge details:**',
+                  `- Merged: ${mergeResult.merged}`,
+                  `- SHA: \`${mergeResult.sha}\``,
+                  `- Method: ${mergeResult.merge_method}`
+                ].join('\n')
               });
-              
+
             } catch (error) {
-              console.error('❌ Auto-merge failed:', error);
-              
+              console.error('Auto-merge failed:', error);
+
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: pr.number,
-                body: |
-                  ❌ **Auto-Merge Failed**
-                  The automated merge failed:
-                  ```
-                  ${error.message}
-                  ```
-                  Please review and merge manually.
+                body: [
+                  '**Auto-merge failed**',
+                  '',
+                  'The automated merge failed:',
+                  '```',
+                  error.message,
+                  '```',
+                  'Please review and merge manually. Production still requires explicit founder approval.'
+                ].join('\n')
               });
             }
-      
+
       - name: 🔒 Close Related Issues
         if: steps.check-pr.outputs.should_merge == 'true'
         uses: actions/github-script@v7
         with:
           script: |
-            const { data: pr } = context.payload.pull_request;
-            
-            // Extract issue numbers from PR body
-            const issueMatches = pr.body.match(/#(\d+)/g);
-            
+            const payloadPr = context.payload.pull_request;
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: payloadPr.number
+            });
+
+            const issueMatches = (pr.body || '').match(/#(\d+)/g);
+
             if (issueMatches) {
               for (const match of issueMatches) {
-                const issueNumber = parseInt(match.replace('#', ''));
-                
+                const issueNumber = parseInt(match.replace('#', ''), 10);
+
                 try {
-                  // Close the issue
                   await github.rest.issues.update({
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     issue_number: issueNumber,
                     state: 'closed'
                   });
-                  
-                  // Comment on the issue
+
                   await github.rest.issues.createComment({
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     issue_number: issueNumber,
-                    body: |
-                      ✅ **Bug Fixed & Deployed**
-                      This issue has been automatically fixed and deployed by the AI development team.
-                      **Fix Details:**
-                      - 🤖 **PR:** #${pr.number}
-                      - ✅ **Status:** Merged and deployed
-                      - 🚀 **Deployed:** ${new Date().toISOString()}
-                      The fix is now live in production. Thank you for reporting this issue!
+                    body: [
+                      '**Linked pull request merged after founder approval**',
+                      '',
+                      `- PR: #${pr.number}`,
+                      `- Base branch: \`${pr.base.ref}\``,
+                      '- Status: merged after explicit founder approval',
+                      '- Production: not deployed by this workflow'
+                    ].join('\n')
                   });
-                  
-                  console.log(`✅ Closed related issue #${issueNumber}`);
-                  
+
+                  console.log(`Closed related issue #${issueNumber}`);
+
                 } catch (error) {
-                  console.error(`❌ Failed to close issue #${issueNumber}:`, error);
+                  console.error(`Failed to close issue #${issueNumber}:`, error);
                 }
               }
             }
-      
+
       - name: 📊 Merge Summary
         if: steps.check-pr.outputs.should_merge == 'true'
         run: |
-          echo "🤖 AI Auto-Merge Summary"
+          echo "AI Auto-Merge Summary"
           echo "PR Number: ${{ github.event.pull_request.number }}"
           echo "Merged: $(date)"
           echo "Repository: ${{ github.repository }}"
-          echo "Related issues have been automatically closed"
-
-
-
-
-
-
+          echo "Production was not deployed by this workflow"
