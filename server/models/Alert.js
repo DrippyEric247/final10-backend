@@ -67,10 +67,8 @@ alertSchema.methods.matchesAuction = function matchesAuction(auction) {
     : ['ebay'];
   if (!sources.includes(platform)) return false;
 
-  const title = String(auction.title || '').toLowerCase();
-  const kws = (this.keywords || []).map((k) => String(k).trim().toLowerCase()).filter(Boolean);
-  if (kws.length === 0) return false;
-  if (!kws.every((k) => title.includes(k))) return false;
+  const { explainSearchIntelligenceMismatch } = require('../lib/scoutIntelligence/searchIntelligence');
+  if (explainSearchIntelligenceMismatch(this, auction)) return false;
 
   const bid = Number(auction.currentBid);
   if (
@@ -109,11 +107,9 @@ alertSchema.methods.explainAuctionMismatch = function explainAuctionMismatch(auc
     : ['ebay'];
   if (!sources.includes(platform)) return 'platform_mismatch';
 
-  const title = String(auction.title || '').toLowerCase();
-  const kws = (this.keywords || []).map((k) => String(k).trim().toLowerCase()).filter(Boolean);
-  if (kws.length === 0) return 'no_keywords';
-  const missing = kws.filter((k) => !title.includes(k));
-  if (missing.length) return `keyword_miss:${missing.join(',')}`;
+  const { explainSearchIntelligenceMismatch } = require('../lib/scoutIntelligence/searchIntelligence');
+  const searchMismatch = explainSearchIntelligenceMismatch(this, auction);
+  if (searchMismatch) return searchMismatch;
 
   const bid = Number(auction.currentBid);
   if (

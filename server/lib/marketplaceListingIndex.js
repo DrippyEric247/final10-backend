@@ -18,9 +18,16 @@ function connectedDatabaseName() {
   return '';
 }
 
+function envFlag(name) {
+  const raw = String(process.env[name] || '').trim().toLowerCase();
+  return raw === 'true' || raw === '1';
+}
+
 function canApplyMarketplaceUniqueIndex() {
-  const name = connectedDatabaseName();
-  return Boolean(name) && name !== 'test';
+  // Never create the unique index during ordinary boot or ingest.
+  // An approved migration sets MARKETPLACE_UNIQUE_INDEX_APPLY=true after a dry run.
+  if (!envFlag('MARKETPLACE_UNIQUE_INDEX_APPLY')) return false;
+  return Boolean(connectedDatabaseName());
 }
 
 async function inspectMarketplaceListingIndex() {
