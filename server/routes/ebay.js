@@ -30,6 +30,43 @@ const {
   buildMockBrowseResponse,
   MOCK_FALLBACK_WARNING,
 } = require('../services/ebayMockBrowseService');
+
+function allowLabeledEbaySearchDemo() {
+  return (
+    process.env.NODE_ENV !== 'production' &&
+    String(process.env.ALLOW_EBAY_SEARCH_DEMO || '').toLowerCase() === 'true'
+  );
+}
+
+function isSyntheticMarketplaceId(value) {
+  return /^f10-mock-/i.test(String(value || '').trim());
+}
+
+function withoutSyntheticListings(rows) {
+  return (Array.isArray(rows) ? rows : []).filter((row) => {
+    const id = row?.itemId || row?.id || row?.source?.externalId;
+    return !isSyntheticMarketplaceId(id);
+  });
+}
+
+function marketplaceLimitedResponse(res, err, extras = {}) {
+  const status = err?.status === 429 ? 429 : 503;
+  return res.status(status).json({
+    success: false,
+    mock: false,
+    stale: false,
+    code: status === 429 ? 'MARKETPLACE_RATE_LIMITED' : 'MARKETPLACE_TEMPORARILY_LIMITED',
+    message:
+      status === 429
+        ? 'Live marketplace search is temporarily limited. Please try again shortly.'
+        : 'Live marketplace results are temporarily unavailable.',
+    items: [],
+    normalizedItems: [],
+    final10: [],
+    pagination: null,
+    ...extras,
+  });
+}
 const ebaySearchMemoryCache = require('../services/ebaySearchMemoryCache');
 const { scheduleMarketplaceDiscoveryObserve } = require('../services/savvyMarket/discoveryObserver');
 const { applySearchRelevance, preferredCategoryForQuery } = require('../lib/searchRelevance');
@@ -155,20 +192,6 @@ async function loadEbayBrowseSearch(req, {
     }
   } catch (apiError) {
     logEbayProviderError('/ebay/browse/search', apiError.status, apiError.code || apiError.message);
-    const useMock =
-      apiError.code === 'EBAY_TOKEN_UNAVAILABLE' ||
-      apiError.status === 401 ||
-      apiError.status === 403;
-    if (useMock && isEbayVerboseLogEnabled()) {
-      console.warn('eBay Browse: mock fallback for query:', searchQuery);
-      const mockData = buildMockBrowseResponse({
-        searchQuery,
-        limit,
-        listingMode,
-      });
-      mockData._scanMeta = { liveExternal: false, mock: true };
-      return mockData;
-    }
     throw apiError;
   }
 
@@ -470,62 +493,57 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       message: String(err.message || '').slice(0, 200),
     });
     const stale = cacheRowKey ? ebaySearchMemoryCache.recall(cacheRowKey) : null;
-    if (stale && Array.isArray(stale.items) && stale.items.length) {
+    const staleItems = withoutSyntheticListings(stale?.items);
+    if (stale && staleItems.length) {
       return res.status(200).json({
         success: true,
         stale: true,
+        mock: false,
         warning:
           err.message ||
           'Showing saved marketplace results from your last successful search.',
         code: err.code || 'EBAY_STALE_CACHE',
-        items: stampUnknownAuthenticityList(stale.items),
-        normalizedItems: stampUnknownAuthenticityList(stale.normalizedItems || stale.items),
-        final10: stampUnknownAuthenticityList(Array.isArray(stale.final10) ? stale.final10 : []),
+        items: stampUnknownAuthenticityList(staleItems),
+        normalizedItems: stampUnknownAuthenticityList(withoutSyntheticListings(stale.normalizedItems || staleItems)),
+        final10: stampUnknownAuthenticityList(withoutSyntheticListings(stale.final10 || [])),
         listingMode: stale.listingMode || 'mixed',
         pagination: stale.pagination || null,
       });
     }
-    try {
-      const mockData = buildMockBrowseResponse({
-        searchQuery: String(req.query?.q || req.query?.keywords || 'electronics').trim() || 'electronics',
-        limit: clampSearchLimit(req.query?.limit),
-        listingMode: String(req.query?.listingMode || 'mixed'),
-      });
-      let items = (mockData.itemSummaries || []).map(normalizeEbayItemSummary).slice(0, clampSearchLimit(req.query?.limit));
-      const slimItems = slimListingList(items);
-      return res.status(200).json({
-        success: true,
-        mock: true,
-        warning: MOCK_FALLBACK_WARNING,
-        code: err.code || 'EBAY_SEARCH_MOCK_FALLBACK',
-        items: slimItems,
-        normalizedItems: slimItems,
-        final10: slimListingList(pickFinal10Items(items)),
-        listingMode: String(req.query?.listingMode || 'mixed'),
-        pagination: {
-          current: 1,
-          pages: 1,
-          total: items.length,
-          limit: items.length,
-          offset: 0,
-          hasNextPage: false,
-        },
-      });
-    } catch (mockErr) {
-      console.error('eBay mock fallback failed', mockErr.message);
+    if (allowLabeledEbaySearchDemo()) {
+      try {
+        const mockData = buildMockBrowseResponse({
+          searchQuery: String(req.query?.q || req.query?.keywords || 'electronics').trim() || 'electronics',
+          limit: clampSearchLimit(req.query?.limit),
+          listingMode: String(req.query?.listingMode || 'mixed'),
+        });
+        const items = (mockData.itemSummaries || []).map(normalizeEbayItemSummary).slice(0, clampSearchLimit(req.query?.limit));
+        const slimItems = slimListingList(items);
+        return res.status(200).json({
+          success: true,
+          mock: true,
+          demo: true,
+          warning: MOCK_FALLBACK_WARNING,
+          code: 'EBAY_SEARCH_LABELED_DEMO',
+          items: slimItems,
+          normalizedItems: slimItems,
+          final10: slimListingList(pickFinal10Items(items)),
+          listingMode: String(req.query?.listingMode || 'mixed'),
+          pagination: {
+            current: 1,
+            pages: 1,
+            total: items.length,
+            limit: items.length,
+            offset: 0,
+            hasNextPage: false,
+          },
+        });
+      } catch (mockErr) {
+        console.error('labeled eBay search demo failed', mockErr.message);
+      }
     }
 
-    const status = err.status === 429 ? 429 : 503;
-    return res.status(status).json({
-      success: false,
-      code: err.code || 'EBAY_SEARCH_UNAVAILABLE',
-      message:
-        err.message ||
-        'Market results could not be loaded. Try again in a moment.',
-      items: [],
-      final10: [],
-      pagination: null,
-    });
+    return marketplaceLimitedResponse(res, err);
   }
 });
 
@@ -648,27 +666,26 @@ router.get('/final10', marketplaceScanRouteGate, validateRequest(ebaySchemas.eba
       returnedEmpty: true,
     });
     const stale = cacheRowKey ? ebaySearchMemoryCache.recall(cacheRowKey) : null;
-    if (stale && Array.isArray(stale.items) && stale.items.length) {
+    const staleItems = withoutSyntheticListings(stale?.items);
+    if (stale && staleItems.length) {
       return res.status(200).json({
         success: true,
         stale: true,
+        mock: false,
         warning:
           err.message ||
           'Showing saved sniper picks from your last successful search.',
         code: err.code || 'EBAY_STALE_CACHE',
-        items: stampUnknownAuthenticityList(stale.items),
-        normalizedItems: stampUnknownAuthenticityList(stale.normalizedItems || stale.items),
+        items: stampUnknownAuthenticityList(staleItems),
+        normalizedItems: stampUnknownAuthenticityList(withoutSyntheticListings(stale.normalizedItems || staleItems)),
         query: stale.query || '',
       });
     }
-    const status = err.status === 429 ? 429 : 503;
-    return res.status(status).json({
-      success: false,
-      code: err.code || 'EBAY_FINAL10_UNAVAILABLE',
+    return marketplaceLimitedResponse(res, err, {
       message:
-        err.message ||
-        'Sniper picks could not be refreshed right now. Try again shortly.',
-      items: [],
+        err.status === 429
+          ? 'Live marketplace search is temporarily limited. Please try again shortly.'
+          : 'Live Best Move results are temporarily unavailable.',
     });
   }
 });
@@ -834,72 +851,30 @@ router.get('/trending', async (req, res) => {
       }
     }
 
-    categories = trendingQueries.map((bucket) => ({ _id: bucket, count: Math.floor(Math.random() * 100) + 50 }));
+    categories = trendingQueries.map((bucket) => ({
+      _id: bucket,
+      count: trendingItems.filter((item) =>
+        String(item.title || '').toLowerCase().includes(String(bucket).toLowerCase())
+      ).length,
+    }));
 
     if (!trendingItems.length) {
-      const mock = buildMockBrowseResponse({
-        searchQuery: trendingQueries[0] || 'electronics',
-        limit: Math.min(Math.max(parseInt(limit, 10) || 20, 1), 50),
-        listingMode: 'mixed',
+      return marketplaceLimitedResponse(res, { status: 503 }, {
+        message: 'Live trending marketplace results are temporarily unavailable.',
+        categories,
       });
-      trendingItems = (mock.itemSummaries || []).map((it) => ({
-        id: it.itemId,
-        title: it.title,
-        image: it.image?.imageUrl,
-        currentBid: it.price?.value,
-        currency: it.price?.currency,
-        endTime: it.itemEndDate,
-        bidCount: it.bidCount,
-        itemUrl: it.itemWebUrl,
-        platform: 'eBay',
-        timeRemaining: Math.floor((new Date(it.itemEndDate) - new Date()) / 1000),
-        aiScore: {
-          dealPotential: 72,
-          trendingScore: 68,
-          competitionLevel: 'low',
-        },
-      }));
     }
 
     res.json({
       items: trendingItems.slice(0, limit),
       categories,
-      mock: trendingItems.some((it) => String(it.id || '').includes('f10-mock')),
-      warning: trendingItems.some((it) => String(it.id || '').includes('f10-mock'))
-        ? MOCK_FALLBACK_WARNING
-        : undefined,
+      mock: false,
     });
   } catch (err) {
     console.error('eBay trending error', err.status || '', err.message);
-    const lim = Math.min(Math.max(parseInt(req.query?.limit, 10) || 20, 1), 50);
-    const mock = buildMockBrowseResponse({ searchQuery: 'electronics', limit: lim });
-    const mockItems = (mock.itemSummaries || []).map((it) => ({
-      id: it.itemId,
-      title: it.title,
-      image: it.image?.imageUrl,
-      currentBid: it.price?.value,
-      currency: it.price?.currency,
-      endTime: it.itemEndDate,
-      bidCount: it.bidCount,
-      itemUrl: it.itemWebUrl,
-      platform: 'eBay',
-      timeRemaining: Math.floor((new Date(it.itemEndDate) - new Date()) / 1000),
-      aiScore: { dealPotential: 70, trendingScore: 65, competitionLevel: 'low' },
-    }));
-    res.status(200).json({
-      code: 'ebay_trending_partial',
-      mock: true,
-      warning: MOCK_FALLBACK_WARNING,
-      message:
-        err.message ||
-        'Some trending picks could not be refreshed. Try another category.',
-      items: mockItems.length ? mockItems : (Array.isArray(trendingItems) ? trendingItems.slice(0, lim) : []),
-      categories: Array.isArray(categories) && categories.length
-        ? categories
-        : ['electronics', 'fashion', 'home', 'sports', 'collectibles'].map((bucket) => ({
-            _id: bucket,
-            count: 0,
-          })),
+    return marketplaceLimitedResponse(res, err, {
+      message: 'Live trending marketplace results are temporarily unavailable.',
+      categories: Array.isArray(categories) ? categories : [],
     });
   }
 });

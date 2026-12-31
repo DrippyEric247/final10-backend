@@ -587,6 +587,27 @@ async function onMongoConnected() {
       }
     });
     console.log('⏰ Auction cron refresh enabled (every 30m). Set DISABLE_AUCTION_CRON_REFRESH=true to pause.');
+    const ingestOnBoot = String(process.env.EBAY_INGEST_ON_BOOT || 'true').toLowerCase() !== 'false';
+    if (ingestOnBoot) {
+      setTimeout(() => {
+        void withJobLease(
+          'job:auction_refresh',
+          async () => {
+            console.log('[boot] live eBay auction refresh starting');
+            auditCronJob('auction_refresh', { phase: 'boot_start' });
+            const totalRefreshed = await auctionAggregator.refreshAuctionData();
+            console.log(`[boot] live eBay auction refresh done: ${totalRefreshed} updated`);
+            auditCronJob('auction_refresh', { phase: 'boot_done', totalRefreshed });
+            return { totalRefreshed };
+          },
+          { leaseMs: 25 * 60 * 1000 }
+        ).catch((error) => {
+          console.error('[boot] live eBay auction refresh failed:', error?.message || error);
+          auditCronJob('auction_refresh', { phase: 'boot_error', message: error?.message });
+        });
+      }, 8_000);
+      console.log('⏰ Immediate live eBay auction refresh scheduled after boot. Set EBAY_INGEST_ON_BOOT=false to skip.');
+    }
   } else {
     console.log('⏸ Auction cron refresh disabled (DISABLE_AUCTION_CRON_REFRESH=true)');
   }
@@ -765,13 +786,13 @@ async function onMongoConnected() {
       console.log(
         token
           ? 'eBay app token: warmed successfully'
-          : 'eBay app token: unavailable — Browse routes will use mock fallback'
+          : 'eBay app token: unavailable — live Browse search will stay unavailable'
       );
     })
     .catch((err) => {
       console.warn('eBay app token warm-up error:', err.message);
     });
-  console.log('eBay auth mode: dynamic app token with retry + mock fallback');
+  console.log('eBay auth mode: client-credentials application token; no mock search fallback');
   console.log(`eBay env: ${process.env.EBAY_ENV || 'production'}`);
   printSecurityStartupReport();
 }

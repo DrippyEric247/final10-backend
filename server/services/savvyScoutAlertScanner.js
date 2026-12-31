@@ -169,7 +169,8 @@ async function runSavvyScoutAlertScan() {
       }
       claimedAlertIds.push(String(alert._id));
 
-      const query = (alert.keywords || []).map((k) => String(k).trim()).filter(Boolean).join(' ');
+      const { buildDiscoveryQuery } = require('../lib/scoutIntelligence/searchIntelligence');
+      const query = buildDiscoveryQuery(alert.keywords || []);
       if (!query) {
         await releaseAlertScanClaim(alert._id, claim.token);
         scoutLog(`[SavvyScout] alert skipped (no keywords) id=${alert._id} name="${alert.name}"`);
@@ -222,7 +223,9 @@ async function runSavvyScoutAlertScan() {
       });
 
       try {
-        const savedAuctions = await searchEbayBrowseAndSave(query, LANE_RESULT_LIMIT);
+        const savedAuctions = await searchEbayBrowseAndSave(query, LANE_RESULT_LIMIT, {
+          listingMode: 'auction',
+        });
         scoutLog(`[SavvyScout] lane results query="${query}" listingsFound=${savedAuctions.length}`);
         auditAlertScan({ phase: 'lane_results', query, listingsFound: savedAuctions.length });
 
