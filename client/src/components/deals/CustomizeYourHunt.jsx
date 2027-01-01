@@ -205,7 +205,7 @@ export default function CustomizeYourHunt({
               </select>
             </label>
           </div>
-          <DealSearchModeSelector mode={mode} onChange={onModeChange} />
+          <DealSearchModeSelector mode={mode} onChange={onModeChange} variant="advanced" />
           <div className="cyh__actions">
             <button type="button" className="cyh__browse" onClick={() => launch(true)}>
               Browse All

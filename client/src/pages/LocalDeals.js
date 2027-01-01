@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useEbayListings } from '../hooks/useEbayListings';
+import { listingModeForReachedStage, useSearchLadderListings } from '../hooks/useSearchLadderListings';
+import SearchLadderStatus from '../components/deals/SearchLadderStatus';
 import { emitBattlePassAction } from '../lib/battlePassActionBus';
 import { trackLocalDealsSearch } from '../lib/api';
 import { recordDealView } from '../lib/final10PowerEngine';
@@ -69,7 +70,7 @@ import {
   useServerListingRanks,
 } from '../lib/serverListingRanking';
 import DealPhilosophyBanner from '../components/navigation/DealPhilosophyBanner';
-import { listingModeForSearchMode, readPersistedSearchMode, writePersistedSearchMode } from '../lib/dealSearchMode';
+import { DEFAULT_DEAL_SEARCH_MODE, listingModeForSearchMode, writePersistedSearchMode } from '../lib/dealSearchMode';
 import {
   BUYER_PROTECTION_FILTER_MODES,
   detectBuyerProtectionVertical,
@@ -150,7 +151,7 @@ const LocalDeals = () => {
   const [searchInput, setSearchInput] = useState(() => restoredHunt?.searchInput || '');
   const [query, setQuery] = useState(() => restoredHunt?.query || '');
   const [categoryId, setCategoryId] = useState(() => restoredHunt?.categoryId || '');
-  const [mode, setMode] = useState(() => restoredHunt?.mode || readPersistedSearchMode());
+  const [mode, setMode] = useState(() => restoredHunt?.mode || DEFAULT_DEAL_SEARCH_MODE);
   const [openHuntId, setOpenHuntId] = useState(() => restoredHunt?.openHuntId || '');
   const [huntSelections, setHuntSelections] = useState(() => restoredHunt?.huntSelections || emptySelections());
   const [huntConstraints, setHuntConstraints] = useState(() => restoredHunt?.huntConstraints || null);
@@ -273,15 +274,19 @@ const LocalDeals = () => {
   };
 
   const executeSearch = (raw, opts = {}) => {
-    const { preserveCategory = true, loadingMessage = null, source = 'search_bar', keepConstraints = false } = opts;
+    const { preserveCategory = true, loadingMessage = null, source = 'search_bar', keepConstraints = false, searchMode = mode } = opts;
     if (!keepConstraints) setHuntConstraints(null);
     const q = String(raw || '').trim();
     if (!q) return;
+    if (!huntSessionIdRef.current) {
+      huntSessionIdRef.current = ensureSavvyHuntSessionId();
+      setHuntSessionKey(huntSessionIdRef.current);
+    }
     setHuntStage('hunting');
-    if (mode === 'best_move') {
+    if (searchMode === 'best_move') {
       runBoostedSearch(q, { preserveCategory, loadingMessage });
     } else {
-      runModeSearch(q, mode, { preserveCategory, loadingMessage, source });
+      runModeSearch(q, searchMode, { preserveCategory, loadingMessage, source });
     }
   };
 
@@ -319,6 +324,10 @@ const LocalDeals = () => {
 
     searchInputUserEditedRef.current = false;
     setSearchInput(q);
+    if (!huntSessionIdRef.current) {
+      huntSessionIdRef.current = ensureSavvyHuntSessionId();
+      setHuntSessionKey(huntSessionIdRef.current);
+    }
     setHuntStage('hunting');
     if (mode === 'best_move') {
       void tryConsumeBoostedCredit().then((allowed) => {
@@ -377,7 +386,7 @@ const LocalDeals = () => {
     };
   }, []);
 
-  const listingMode = listingModeForSearchMode(mode);
+  const requestedListingMode = listingModeForSearchMode(mode);
   const buyerProtectionActive = useMemo(() => {
     const probe = detectBuyerProtectionVertical({
       title: query,
@@ -387,11 +396,12 @@ const LocalDeals = () => {
   }, [query, categoryId]);
 
   const LISTING_PAGE_SIZE = 30;
-  const listings = useEbayListings({
+  const listings = useSearchLadderListings({
     enabled: Boolean(query || categoryId),
     query,
     categoryId: huntConstraints?.categoryId || '',
-    listingMode,
+    mode,
+    huntId: huntSessionIdRef.current || '',
     limit: LISTING_PAGE_SIZE,
     minPrice: huntConstraints?.minPrice || '',
     maxPrice: huntConstraints?.maxPrice || '',
@@ -399,7 +409,8 @@ const LocalDeals = () => {
     aspectFilter: huntConstraints?.aspectFilter || '',
     huntBrand: huntConstraints?.normalizedBrand || '',
     huntModel: huntConstraints?.normalizedModel || '',
-    offset: 0,
+    requireAuthenticity:
+      buyerProtectionActive && buyerProtectionMode === BUYER_PROTECTION_FILTER_MODES.PROTECTED_PICKS,
     buyerProtectionMode:
       buyerProtectionActive && buyerProtectionMode === BUYER_PROTECTION_FILTER_MODES.PROTECTED_PICKS
         ? 'protected_picks'
@@ -413,6 +424,9 @@ const LocalDeals = () => {
         ? HUNT_SESSION_FRESH_MS
         : 0,
   });
+  const listingMode = listingModeForReachedStage(mode, listings.data?.ladder) || requestedListingMode;
+  const ladderExplanation = listings.data?.ladder?.explanation || null;
+  const ladderStageReached = listings.data?.ladder?.stageReached || mode;
 
   useEffect(() => {
     if (skipExtraResetRef.current) {
@@ -424,7 +438,7 @@ const LocalDeals = () => {
     setLoadMoreError('');
     setLoadingMore(false);
     loadingMoreRef.current = false;
-  }, [query, categoryId, listingMode, huntConstraints]);
+  }, [query, categoryId, listingMode, huntConstraints, mode]);
 
   useEffect(() => {
     if (extraItems.length) return;
@@ -591,6 +605,7 @@ const LocalDeals = () => {
         ...(huntConstraints?.aspectFilter ? { aspectFilter: huntConstraints.aspectFilter } : {}),
         ...(huntConstraints?.normalizedBrand ? { huntBrand: huntConstraints.normalizedBrand } : {}),
         ...(huntConstraints?.normalizedModel ? { huntModel: huntConstraints.normalizedModel } : {}),
+        ...(huntSessionIdRef.current ? { huntId: huntSessionIdRef.current, ladderStage: 'load_more' } : {}),
       }, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (huntSessionIdRef.current !== sessionId || huntEpochRef.current !== epoch) return;
@@ -639,12 +654,7 @@ const LocalDeals = () => {
     };
   }, [mode, visibleItems, categoryId, query]);
 
-  const needsExternalFallback =
-    Boolean(query) &&
-    hasSearchContext &&
-    !listings.isLoading &&
-    !listings.error &&
-    visibleItems.length === 0;
+  const needsExternalFallback = false;
 
   const externalFallbackQuery = useQuery({
     queryKey: ['quickSnipesBestMoveFallback', query, categoryId],
@@ -695,6 +705,7 @@ const LocalDeals = () => {
         pageOffset,
         hasNextPage,
         items: firstPage.length ? firstPage : extraItems,
+        ladder: listings.data?.ladder || null,
         pagination: listings.data?.pagination || { hasNextPage },
         listingsStale: Boolean(listings.data?.stale),
         scrollY: window.scrollY,
@@ -990,6 +1001,8 @@ const LocalDeals = () => {
     setLoadingMore(false);
     setLoadMoreError('');
     setHuntLaneLoadingMessage(null);
+    setMode(DEFAULT_DEAL_SEARCH_MODE);
+    writePersistedSearchMode(DEFAULT_DEAL_SEARCH_MODE);
     setHuntStage('search');
     searchInputUserEditedRef.current = false;
     if (location.search) {
@@ -1008,6 +1021,8 @@ const LocalDeals = () => {
     const inferred = inferHuntCategory(q);
     setOpenHuntId(inferred ? inferred.id : '');
     setShowAdvancedHunt(false);
+    setMode(DEFAULT_DEAL_SEARCH_MODE);
+    writePersistedSearchMode(DEFAULT_DEAL_SEARCH_MODE);
     setHuntStage('customize');
   };
 
@@ -1081,7 +1096,9 @@ const LocalDeals = () => {
               setHuntConstraints(null);
               setHuntSelections(emptySelections());
               setOpenHuntId('');
-              executeSearch(searchInput, { preserveCategory: false, source: 'savvy_hunt_skip' });
+              setMode(DEFAULT_DEAL_SEARCH_MODE);
+              writePersistedSearchMode(DEFAULT_DEAL_SEARCH_MODE);
+              executeSearch(searchInput, { preserveCategory: false, source: 'savvy_hunt_skip', searchMode: DEFAULT_DEAL_SEARCH_MODE });
             }}
             onHunt={launchGuidedHunt}
           />
@@ -1232,7 +1249,14 @@ const LocalDeals = () => {
               }}
             />
           ) : null}
-          {huntStage === 'results' && hasSearchContext ? (
+          {huntStage === 'results' && hasSearchContext && ladderExplanation ? (
+            <SearchLadderStatus
+              explanation={ladderExplanation}
+              query={query}
+              showDealAlert={ladderStageReached === 'market_awareness' || visibleItems.length === 0}
+            />
+          ) : null}
+        {huntStage === 'results' && hasSearchContext ? (
             <QuickSnipesSavvyResults
               key={huntSessionKey}
               loading={Boolean(listings.isLoading || (needsExternalFallback && externalFallbackQuery.isLoading))}
@@ -1323,10 +1347,10 @@ const LocalDeals = () => {
             <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-4">
               <div className="text-xs font-black tracking-[0.2em] uppercase text-amber-200 mb-2">Savvy Scout scanning</div>
               <h4 className="text-xl font-black text-white">
-                Savvy Scout is still scanning for legendary finds. Here&apos;s the strongest move available right now.
+                No suitable verified listings remained for this hunt.
               </h4>
               <p className="text-sm text-slate-200 mt-2">
-                Pulling from Auctions and Trending lanes — tap a hunt below if nothing appears in a few seconds.
+                Your filters were kept. Market Awareness below is non-live guidance. You can create a Deal Alert or start a different hunt.
               </p>
             </div>
             <div className="grid gap-2 sm:grid-cols-3">

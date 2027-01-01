@@ -239,8 +239,6 @@ export function SavvyHuntCustomize({
         <p className="savvy-hunt__lead">No category-specific questions for this search. You can still set a budget in Advanced Filters.</p>
       )}
 
-      <DealSearchModeSelector mode={mode} onChange={onModeChange} className="savvy-hunt__modes" />
-
       <div className="savvy-hunt__actions">
         <button type="button" className="savvy-hunt__primary" onClick={onHunt}>
           Hunt my deals
@@ -289,6 +287,12 @@ export function SavvyHuntCustomize({
               </select>
             </label>
           </div>
+          <DealSearchModeSelector
+            mode={mode}
+            onChange={onModeChange}
+            className="savvy-hunt__modes"
+            variant="advanced"
+          />
         </div>
       ) : null}
     </section>

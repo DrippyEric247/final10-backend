@@ -11,6 +11,7 @@ import {
 import { dealCardFrontFacts } from "../../lib/dealCardFrontFacts";
 import { DEAL_CARD_TUTORIAL_STARTED, PLAY_DEAL_CARD_TUTORIAL } from "../../lib/dealCardFlipTutorial";
 import { dealCardImageUrl } from "../../lib/dealCardImageUrl";
+import { listingFormatBadge } from "../../lib/dealSearchMode";
 import { DealCardFlipTutorialPortal, useFlipDemo } from "./DealCardFlipTutorial";
 import SavvyCashbackPreview from "../wallet/SavvyCashbackPreview";
 import StockXMarketIntelligenceSection from "./StockXMarketIntelligenceSection";
@@ -310,13 +311,12 @@ function ScoutDealCard({
                 <span className="scout-ebay-a">a</span>
                 <span className="scout-ebay-y">y</span>
               </span>
+              <span className="scout-status-pill">{listingFormatBadge(listing)}</span>
               {isAuction && seconds != null ? (
                 <span className={`scout-status-pill ${ended ? "is-ended" : Number(seconds) < 300 ? "is-urgent" : ""}`}>
                   {ended ? "Auction ended" : `Ends ${fmtTime(seconds)}`}
                 </span>
-              ) : (
-                <span className="scout-status-pill">{listing.availability || "Buy It Now"}</span>
-              )}
+              ) : null}
             </div>
 
             <div className="scout-card-body">

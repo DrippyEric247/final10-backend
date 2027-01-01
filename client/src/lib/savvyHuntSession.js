@@ -184,7 +184,7 @@ export function writeSavvyHuntSession(partial) {
     searchInput: String(partial.searchInput || query),
     query,
     categoryId: String(partial.categoryId || ""),
-    mode: partial.mode || "buy_now",
+    mode: partial.mode || "best_move",
     huntIntent: partial.huntIntent || "browsing",
     huntSelections: partial.huntSelections || null,
     huntConstraints: partial.huntConstraints || null,
@@ -201,6 +201,7 @@ export function writeSavvyHuntSession(partial) {
     listingIds: listingIds([...items, ...(partial.extraItems || [])]),
     pagination: partial.pagination || { hasNextPage: Boolean(partial.hasNextPage) },
     listingsStale: Boolean(partial.listingsStale),
+    ladder: partial.ladder || null,
     scrollY: Math.max(0, Number(partial.scrollY) || 0),
     seen: partial.seen && typeof partial.seen === "object" ? partial.seen : {},
   };
@@ -226,5 +227,6 @@ export function listingsQueryDataFromSession(session) {
     normalizedItems: session.items,
     pagination: session.pagination || { hasNextPage: Boolean(session.hasNextPage) },
     stale: Boolean(session.listingsStale) || !session.fresh,
+    ladder: session.ladder || null,
   };
 }
