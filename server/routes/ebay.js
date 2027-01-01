@@ -719,6 +719,11 @@ router.get('/item/:id', async (req, res) => {
           profileImage: 'https://picsum.photos/100/100?random=888'
         },
         description: it.shortDescription || it.description || 'No description available.',
+        shortDescription: it.shortDescription || null,
+        brand: it.brand || null,
+        condition: it.condition || null,
+        localizedAspects: Array.isArray(it.localizedAspects) ? it.localizedAspects : [],
+        aspects: Array.isArray(it.localizedAspects) ? it.localizedAspects : [],
         bidCount: it.bidCount || 0,
         timeRemaining: Math.floor((new Date(it.itemEndDate) - new Date()) / 1000),
         secondsRemaining: Math.max(

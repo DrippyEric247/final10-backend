@@ -9,6 +9,7 @@ const {
 } = require('../../config/stockxConfig');
 const { parseMarketPayload, summarizeProduct, variantRows } = require('../../lib/stockxMarketParse');
 const { runTask } = require('./aiGatewayRuntime');
+const { ebayBrowseGet } = require('../ebayBrowseClient');
 
 const REQUEST_GAP_MS = Number(process.env.STOCKX_INTELLIGENCE_GAP_MS || 1100);
 const CACHE_TTL_MS = Number(process.env.STOCKX_INTELLIGENCE_TTL_MS || 5 * 60 * 1000);
@@ -18,6 +19,7 @@ let corePromise = null;
 let cache = null;
 let lastRequestAt = 0;
 let queue = Promise.resolve();
+const ebayItemCache = new Map();
 const usage = {
   stockxRequests: 0,
   cacheHits: 0,
@@ -81,16 +83,56 @@ function productLink(product) {
   return `https://stockx.com/${product.urlKey}`;
 }
 
-function conditionRisks(identity) {
+function conditionRisks(identity, listing = {}) {
   const risks = [];
-  const condition = String(identity.condition || '').toLowerCase();
-  if (condition && !/new|deadstock|brand new|new with/.test(condition)) {
+  const condition = String(identity.condition || listing.condition || '').toLowerCase();
+  if (!condition) {
+    risks.push('Listing condition was not confirmed, so StockX new/deadstock quotes are not treated as comparable.');
+  } else if (!/new|deadstock|brand new|new with/.test(condition) || /pre-?owned|used|worn/.test(condition)) {
     risks.push('Listing condition is not confirmed new. StockX quotes typically reflect new/deadstock inventory.');
   }
-  if (!identity.normalizedSize && identity.category === 'sneakers') {
+  if (identity.sizeAmbiguous) {
+    risks.push('Size evidence is ambiguous, so a size-specific StockX quote was not forced.');
+  } else if (!identity.normalizedSize && (identity.category === 'sneakers' || identity.productType === 'sneaker')) {
     risks.push('Size was not identified, so a size-specific StockX quote was not forced.');
   }
+  if (listing.isAuction || listing.isCurrentBid) {
+    risks.push('The current auction bid is not a final acquisition cost.');
+  }
   return risks;
+}
+
+function listingIdOf(listing = {}) {
+  return listing.listingId || listing.itemId || listing.id || null;
+}
+
+async function enrichListingFromEbayItem(listing = {}) {
+  const listingId = listingIdOf(listing);
+  if (!listingId || listing.isSynthetic || String(listingId).startsWith('f10-mock')) {
+    return { listing, ebayItemLookup: 'skipped' };
+  }
+  const cached = ebayItemCache.get(String(listingId));
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    return { listing: { ...listing, ...cached.fields }, ebayItemLookup: cached.status };
+  }
+  try {
+    const item = await ebayBrowseGet(`item/${encodeURIComponent(listingId)}`);
+    const aspects = Array.isArray(item?.localizedAspects) ? item.localizedAspects : [];
+    const fields = {
+      title: listing.title || item.title || listing.name,
+      condition: listing.condition || item.condition || null,
+      shortDescription: listing.shortDescription || item.shortDescription || null,
+      aspects: listing.aspects || listing.localizedAspects || aspects,
+      localizedAspects: listing.localizedAspects || aspects,
+      brand: listing.brand || item.brand || null,
+      category: listing.category || item.categoryPath || listing.category,
+    };
+    ebayItemCache.set(String(listingId), { at: Date.now(), fields, status: 'ok' });
+    return { listing: { ...listing, ...fields }, ebayItemLookup: 'ok' };
+  } catch (err) {
+    ebayItemCache.set(String(listingId), { at: Date.now(), fields: {}, status: 'failed' });
+    return { listing, ebayItemLookup: err?.status === 429 ? 'rate_limited' : 'failed' };
+  }
 }
 
 async function maybeAiAssist(identity, listing, allowAi) {
@@ -140,6 +182,8 @@ async function matchListingToStockX(listing = {}, { allowAi = false } = {}) {
     return { ...base, matched: false, reason: 'stockx_not_connected', market: null };
   }
 
+  const enriched = await enrichListingFromEbayItem(listing);
+  listing = enriched.listing;
   let identity = core.extractListingIdentity(listing);
   const exclusion = core.rejectReasonForListing(identity);
   if (exclusion) {
@@ -158,9 +202,11 @@ async function matchListingToStockX(listing = {}, { allowAi = false } = {}) {
 
   const cacheKey = [
     'match',
-    listing.listingId || listing.itemId || listing.title,
+    listingIdOf(listing) || listing.title,
     identity.styleId || '',
     identity.normalizedSize || '',
+    identity.sizeSystem || '',
+    listing.condition || '',
     listing.price || '',
   ].join('|');
 
@@ -213,7 +259,7 @@ async function matchListingToStockX(listing = {}, { allowAi = false } = {}) {
         identity,
         product,
         market: null,
-        risks: conditionRisks(identity).concat(['Exact size/variant was not confirmed, so live bid/ask quotes were not attached.']),
+        risks: conditionRisks(identity, listing).concat(['Exact size/variant was not confirmed, so live bid/ask quotes were not attached.']),
       };
     }
 
@@ -278,7 +324,15 @@ async function matchListingToStockX(listing = {}, { allowAi = false } = {}) {
     productLink: productLink(value.product),
     ebayLink: listing.sourceUrl || listing.itemWebUrl || listing.url || null,
     spread,
-    risks: (value.risks || []).concat(conditionRisks(identity)).concat(
+    diagnostics: {
+      ebayItemLookup: enriched.ebayItemLookup,
+      sizeReason: identity.sizeReason || null,
+      sizeSource: identity.sizeSource || null,
+      sizeAmbiguous: Boolean(identity.sizeAmbiguous),
+      variantMatched: Boolean(value.variantMatched),
+      marketAttached: Boolean(value.market),
+    },
+    risks: (value.risks || []).concat(conditionRisks(identity, listing)).concat(
       spread.missing.length ? [`Missing information: ${spread.missing.join(', ')}.`] : []
     ),
     evidence: {

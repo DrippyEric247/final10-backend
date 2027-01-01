@@ -1,4 +1,4 @@
-import { extractStyleId, normalizeSize } from "./identity.js";
+import { extractStyleId, parseVariantSize } from "./identity.js";
 
 function tokens(value) {
   return String(value || "")
@@ -71,18 +71,50 @@ export function pickBestProduct(identity, products = []) {
   };
 }
 
+function specifiedSystem(value) {
+  return value === "mens" || value === "womens" || value === "youth" ? value : null;
+}
+
 export function pickVariant(identity, variants = []) {
   const rows = Array.isArray(variants) ? variants : [];
   if (!rows.length) return { matched: false, reason: "no_variants", variant: null };
+  if (identity.sizeAmbiguous) {
+    return { matched: false, reason: identity.sizeReason || "size_ambiguous", variant: null };
+  }
   if (!identity.normalizedSize) {
-    if (rows.length === 1) {
+    const sneaker = identity.category === "sneakers" || identity.productType === "sneaker";
+    if (!sneaker && rows.length === 1) {
       return { matched: true, reason: "single_variant", variant: rows[0], sizeExact: false };
     }
     return { matched: false, reason: "size_required", variant: null };
   }
-  const exact = rows.find((variant) => normalizeSize(variant.variantValue || variant.size) === identity.normalizedSize);
-  if (exact) return { matched: true, reason: "size_exact", variant: exact, sizeExact: true };
-  return { matched: false, reason: "size_mismatch", variant: null };
+
+  const wantedSystem = specifiedSystem(identity.sizeSystem);
+  const sized = rows
+    .map((variant) => ({ variant, parsed: parseVariantSize(variant.variantValue || variant.size) }))
+    .filter((row) => row.parsed.normalizedSize === identity.normalizedSize);
+
+  if (!sized.length) return { matched: false, reason: "size_mismatch", variant: null };
+
+  const compatible = sized.filter((row) => {
+    const variantSystem = specifiedSystem(row.parsed.sizeSystem);
+    if (wantedSystem && variantSystem && wantedSystem !== variantSystem) return false;
+    if (wantedSystem === "womens" && !variantSystem) return false;
+    if (wantedSystem === "youth" && !variantSystem) return false;
+    return true;
+  });
+
+  if (!compatible.length) {
+    return { matched: false, reason: "size_system_unconfirmed", variant: null };
+  }
+  if (compatible.length > 1) {
+    const systems = new Set(compatible.map((row) => specifiedSystem(row.parsed.sizeSystem) || "unspecified"));
+    if (systems.size > 1 || !wantedSystem) {
+      return { matched: false, reason: "size_system_unconfirmed", variant: null };
+    }
+  }
+
+  return { matched: true, reason: "size_exact", variant: compatible[0].variant, sizeExact: true };
 }
 
 export function rejectReasonForListing(identity) {

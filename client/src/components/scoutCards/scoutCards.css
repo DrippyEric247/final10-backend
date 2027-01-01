@@ -551,6 +551,12 @@
   outline-offset: -2px;
 }
 
+.scout-card-source {
+  color: #c4b5fd;
+  font-size: 0.62rem;
+  font-weight: 600;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .scout-card-facts {
     scrollbar-gutter: stable;
@@ -1594,6 +1600,33 @@
   }
   .sdp-pack-stage {
     flex-basis: 200px;
+  }
+}
+
+/* Keep deal-card facts, flip controls, and action buttons clear of the mobile HUD. */
+@media (max-width: 767px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  .scout-discovery,
+  .scout-pack-layout,
+  .deal-library {
+    padding-bottom: calc(8.25rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .scout-card-scene {
+    margin-bottom: 0.75rem;
+    padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .scout-card-facts {
+    max-height: min(8.25rem, 26dvh);
+  }
+
+  .scout-card-actions {
+    position: relative;
+    z-index: 6;
+  }
+
+  .scout-flip-tutorial__panel:not(.is-at-top) {
+    bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px));
   }
 }
 

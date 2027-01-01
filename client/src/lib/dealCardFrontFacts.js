@@ -1,3 +1,5 @@
+import { extractListingIdentity } from "@savvy/core/marketplaceIntelligence";
+
 const NOT_SPECIFIED = "Not specified";
 
 function clean(value) {
@@ -81,10 +83,20 @@ export function dealCardFrontFacts(intelligence) {
   const listing = intelligence?.listing || {};
   const identity = intelligence?.productIdentity || {};
   const aspects = aspectMap(listing);
-  const category = cardCategory(listing, identity);
+  const extracted = extractListingIdentity({
+    title: listingTitleText(intelligence),
+    shortDescription: listing.shortDescription,
+    brand: identity.brand || listing.brand,
+    model: identity.model || listing.model,
+    size: listing.size,
+    aspects: listing.aspects,
+    condition: listing.condition,
+    category: listing.category || identity.category,
+  });
+  const category = cardCategory(listing, { ...identity, category: identity.category || extracted.category });
   const spec = (label, value) => ({ label, value: shown(value) });
-  const size = lookup(aspects, ["size", "clothing size"]) || clean(listing.size);
-  const shoeSize = lookup(aspects, ["shoe size", "us shoe size"]);
+  const size = lookup(aspects, ["size", "clothing size"]) || clean(listing.size) || (!extracted.sizeAmbiguous ? extracted.size : null);
+  const shoeSize = lookup(aspects, ["shoe size", "us shoe size"]) || (!extracted.sizeAmbiguous ? extracted.size : null);
   const specs = category === "clothing"
     ? [
         spec("Size", size),
@@ -100,15 +112,23 @@ export function dealCardFrontFacts(intelligence) {
         ];
 
   const description = clean(listing.shortDescription);
+  const brand = clean(identity.brand) || lookup(aspects, ["brand"]) || clean(listing.brand) || extracted.brand;
+  const model = clean(identity.model) || lookup(aspects, ["model"]) || clean(listing.model) || extracted.model;
   return {
     title: shown(listingTitleText(intelligence)),
     price: shown(money(listing.price, listing.currency)),
-    brand: shown(clean(identity.brand) || lookup(aspects, ["brand"]) || clean(listing.brand)),
-    model: shown(clean(identity.model) || lookup(aspects, ["model"]) || clean(listing.model)),
+    brand: shown(brand),
+    model: shown(model),
     specs,
     condition: shown(listing.condition),
     description: description ? description.slice(0, 280) : NOT_SPECIFIED,
     shipping: shown(shippingText(listing, intelligence?.totalCost)),
     category,
+    provenance: {
+      brand: brand ? identity.brandSource || extracted.brandSource || (lookup(aspects, ["brand"]) ? "ebay_item_specifics" : listing.brand ? "listing" : null) : null,
+      model: model ? identity.modelSource || extracted.modelSource || (lookup(aspects, ["model"]) ? "ebay_item_specifics" : listing.model ? "listing" : null) : null,
+      size: extracted.sizeAmbiguous ? extracted.sizeReason : extracted.sizeSource,
+      description: description ? "listing" : null,
+    },
   };
 }

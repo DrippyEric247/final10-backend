@@ -65,13 +65,13 @@ function DealCardFacts({ intelligence }) {
     >
       <h2 className="scout-card-title">{facts.title}</h2>
       <dl>
-        <div><dt>Brand</dt><dd>{facts.brand}</dd></div>
-        <div><dt>Model</dt><dd>{facts.model}</dd></div>
+        <div><dt>Brand</dt><dd>{facts.brand}{facts.provenance?.brand ? <span className="scout-card-source"> · {facts.provenance.brand.replace(/_/g, " ")}</span> : null}</dd></div>
+        <div><dt>Model</dt><dd>{facts.model}{facts.provenance?.model ? <span className="scout-card-source"> · {facts.provenance.model.replace(/_/g, " ")}</span> : null}</dd></div>
         {facts.specs.map((row) => (
-          <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>
+          <div key={row.label}><dt>{row.label}</dt><dd>{row.value}{facts.provenance?.size && row.label.toLowerCase().includes("size") ? <span className="scout-card-source"> · {String(facts.provenance.size).replace(/_/g, " ")}</span> : null}</dd></div>
         ))}
         <div><dt>Condition</dt><dd>{facts.condition}</dd></div>
-        <div><dt>Description</dt><dd>{facts.description}</dd></div>
+        <div><dt>Description</dt><dd>{facts.description}{facts.provenance?.description ? <span className="scout-card-source"> · listing</span> : null}</dd></div>
         <div><dt>Shipping</dt><dd>{facts.shipping}</dd></div>
       </dl>
     </div>

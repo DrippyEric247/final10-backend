@@ -13,6 +13,7 @@ import {
   isIntelligenceCapabilityPublic,
   progressiveIntelligenceLayers,
 } from "@savvy/core/intelligence";
+import { extractListingIdentity } from "@savvy/core/marketplaceIntelligence";
 import { resolveListingImageUrl } from "./bestMoveListingValidation";
 import { resolveScoutBuyerProtection } from "./authenticityGuaranteeCard";
 import { resolveMoneyBackGuarantee } from "./ebayMoneyBackGuarantee";
@@ -164,6 +165,16 @@ export function listingToDealIntelligence(rawItem, options = {}) {
   const sourceUrl = enriched.itemWebUrl;
 
   const productIdentity = matchProductIdentity(title);
+  const listingIdentity = extractListingIdentity({
+    title,
+    shortDescription: enriched.shortDescription || enriched.description,
+    brand: enriched.brand,
+    model: enriched.model,
+    size: enriched.size,
+    aspects: enriched.localizedAspects || enriched.aspects,
+    condition: conditionLabel(enriched.condition),
+    category: enriched.categoryPath || enriched.categoryName || enriched.primaryCategoryName || enriched.category,
+  });
   const sellerRaw = buildSellerTrustEvidence(enriched);
   const trustSummary = sellerTrustEvidenceSummary(sellerRaw);
 
@@ -261,8 +272,15 @@ export function listingToDealIntelligence(rawItem, options = {}) {
       availability,
       shortDescription: textOrNull(enriched.shortDescription || enriched.description),
       aspects: enriched.localizedAspects || enriched.aspects || null,
-      size: typeof enriched.size === "number" || typeof enriched.size === "string" ? textOrNull(enriched.size) : null,
-      category: textOrNull(enriched.categoryPath || enriched.categoryName || enriched.primaryCategoryName || enriched.category),
+      size: typeof enriched.size === "number" || typeof enriched.size === "string"
+        ? textOrNull(enriched.size)
+        : listingIdentity.sizeAmbiguous
+          ? null
+          : listingIdentity.size,
+      sizeSource: listingIdentity.sizeSource,
+      sizeAmbiguous: Boolean(listingIdentity.sizeAmbiguous),
+      sizeReason: listingIdentity.sizeReason,
+      category: textOrNull(enriched.categoryPath || enriched.categoryName || enriched.primaryCategoryName || enriched.category) || listingIdentity.category,
       shippingSummary: textOrNull(enriched.shippingSummary),
       shippingCost: shipping,
       freeShipping: Boolean(enriched.freeShipping || enriched.shippingFree || shipping === 0),
@@ -276,8 +294,10 @@ export function listingToDealIntelligence(rawItem, options = {}) {
     },
     productIdentity: {
       ...productIdentity,
-      brand: productIdentity.brand || textOrNull(enriched.brand),
-      model: productIdentity.model || textOrNull(enriched.model),
+      brand: productIdentity.brand || listingIdentity.brand || textOrNull(enriched.brand),
+      model: productIdentity.model || listingIdentity.model || textOrNull(enriched.model),
+      brandSource: productIdentity.brand ? "listing_title" : listingIdentity.brandSource,
+      modelSource: productIdentity.model ? "listing_title" : listingIdentity.modelSource,
       claims: [],
     },
     totalCost,
