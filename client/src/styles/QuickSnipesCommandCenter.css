@@ -723,6 +723,10 @@
   opacity: 0.9;
 }
 
+.qscc-search-ladder {
+  margin: 0 0 1rem;
+}
+
 @media (max-width: 768px) {
   .qscc-search-controls {
     flex-direction: column;
@@ -733,7 +737,17 @@
     min-width: 0;
   }
 
+  .qscc-search-mode__btn {
+    flex: 1 1 calc(50% - 8px);
+    justify-content: center;
+  }
+
   .qscc-search-launch {
     width: 100%;
+  }
+
+  .qscc-search-ladder {
+    padding-left: 0.9rem;
+    padding-right: 0.9rem;
   }
 }

@@ -10,7 +10,37 @@ const {
 } = require('../config/betaMode');
 
 const WINDOW_MS = 60 * 1000;
+const HUNT_WINDOW_MS = 2 * 60 * 1000;
+const MAX_LADDER_REQUESTS_PER_HUNT = 4;
 const buckets = new Map();
+const huntBuckets = new Map();
+
+function huntIdFromReq(req) {
+  const raw = String(req?.query?.huntId || req?.headers?.['x-final10-hunt-id'] || '').trim();
+  return /^[A-Za-z0-9_-]{8,80}$/.test(raw) ? raw : '';
+}
+
+function huntBucketKey(req, huntId) {
+  return `${bucketKey(req)}:${huntId}`;
+}
+
+function readHuntBucket(key, now = Date.now()) {
+  const row = huntBuckets.get(key);
+  if (!row || now - row.windowStart >= HUNT_WINDOW_MS) {
+    return { windowStart: now, counted: false, requests: 0 };
+  }
+  return row;
+}
+
+function writeHuntBucket(key, row) {
+  huntBuckets.set(key, row);
+  if (huntBuckets.size > 5000) {
+    const cutoff = Date.now() - HUNT_WINDOW_MS * 2;
+    for (const [k, v] of huntBuckets.entries()) {
+      if (v.windowStart < cutoff) huntBuckets.delete(k);
+    }
+  }
+}
 
 function bucketKey(req) {
   const uid = req?.user?._id || req?.user?.id;
@@ -115,6 +145,19 @@ function recordLiveScanSuccess(req, meta = {}) {
     return { counted: false, peek: peekLiveScanBudget(req) };
   }
 
+  const huntId = huntIdFromReq(req);
+  if (huntId) {
+    const huntKey = huntBucketKey(req, huntId);
+    const huntRow = readHuntBucket(huntKey);
+    huntRow.requests += 1;
+    if (huntRow.counted && huntRow.requests <= MAX_LADDER_REQUESTS_PER_HUNT) {
+      writeHuntBucket(huntKey, huntRow);
+      return { counted: false, reusedHunt: true, peek: peekLiveScanBudget(req) };
+    }
+    huntRow.counted = true;
+    writeHuntBucket(huntKey, huntRow);
+  }
+
   const key = bucketKey(req);
   const now = Date.now();
   const row = readBucket(key, now);
@@ -141,6 +184,7 @@ function marketplaceScanRouteGate(_req, _res, next) {
 
 function resetMarketplaceScanBucketsForTests() {
   buckets.clear();
+  huntBuckets.clear();
 }
 
 module.exports = {

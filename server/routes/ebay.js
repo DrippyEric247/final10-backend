@@ -269,7 +269,11 @@ router.get('/search', marketplaceScanRouteGate, validateRequest(ebaySchemas.ebay
       aspectFilter = '',
       huntBrand = '',
       huntModel = '',
+      huntId = '',
+      ladderStage = '',
     } = req.query;
+    req.huntId = String(huntId || '').trim();
+    req.ladderStage = String(ladderStage || '').trim();
 
     const rawQ = String(q || keywords || '').trim();
     const catRaw = preferredCategoryForQuery(rawQ, categoryId);

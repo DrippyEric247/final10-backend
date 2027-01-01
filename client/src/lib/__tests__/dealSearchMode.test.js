@@ -1,14 +1,31 @@
 import {
   DEFAULT_DEAL_SEARCH_MODE,
   readPersistedSearchMode,
+  writePersistedSearchMode,
   listingModeForSearchMode,
   DEAL_SEARCH_MODES,
+  skipQuestionsSearchMode,
+  freshHuntSearchMode,
 } from '../dealSearchMode';
 
 describe('dealSearchMode launch defaults', () => {
-  test('defaults to live Buy It Now discovery', () => {
-    expect(DEFAULT_DEAL_SEARCH_MODE).toBe('buy_now');
-    expect(readPersistedSearchMode()).toBe('buy_now');
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  test('defaults to Best Move for fresh hunts and skip questions', () => {
+    expect(DEFAULT_DEAL_SEARCH_MODE).toBe('best_move');
+    expect(readPersistedSearchMode()).toBe('best_move');
+    expect(skipQuestionsSearchMode()).toBe('best_move');
+    expect(freshHuntSearchMode()).toBe('best_move');
+  });
+
+  test('preserves an explicit manual mode selection', () => {
+    writePersistedSearchMode('auction');
+    expect(readPersistedSearchMode()).toBe('auction');
+    expect(skipQuestionsSearchMode()).toBe('auction');
+    writePersistedSearchMode('buy_now');
+    expect(freshHuntSearchMode()).toBe('buy_now');
   });
 
   test('maps modes to eBay listing filters', () => {
@@ -22,7 +39,7 @@ describe('dealSearchMode launch defaults', () => {
     expect(DEAL_SEARCH_MODES).toContain('all');
   });
 
-  test('keeps experimental best move in allowed modes', () => {
+  test('keeps Best Move in allowed modes', () => {
     expect(DEAL_SEARCH_MODES).toContain('best_move');
   });
 });

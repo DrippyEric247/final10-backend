@@ -2,10 +2,10 @@ import React from 'react';
 import { writePersistedSearchMode } from '../../lib/dealSearchMode';
 
 const MODES = [
-  { id: 'buy_now', label: 'Buy It Now', hint: 'Default', icon: '🛒' },
+  { id: 'best_move', label: 'Best Move (Beta)', hint: 'Default', icon: '⭐' },
+  { id: 'buy_now', label: 'Buy It Now', icon: '🛒' },
   { id: 'auction', label: 'Auctions', icon: '🔨' },
   { id: 'all', label: 'All Listings', icon: '📋' },
-  { id: 'best_move', label: 'Best Move (Beta)', hint: 'Experimental', icon: '⭐' },
 ];
 
 export default function DealSearchModeSelector({ mode, onChange, className = '' }) {
