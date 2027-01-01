@@ -37,7 +37,7 @@ describe("deal card front facts", () => {
     expect(facts.title).toBe("Sony PS5 Digital");
   });
 
-  test("prioritizes shoe size for sneakers and does not invent a model from the title", () => {
+  test("prioritizes shoe size for sneakers and uses unambiguous title model evidence", () => {
     const facts = dealCardFrontFacts({
       listing: {
         title: "Nike Dunk Low Panda size 10",
@@ -50,10 +50,38 @@ describe("deal card front facts", () => {
       productIdentity: { brand: "Nike" },
     });
     expect(facts.specs).toEqual([{ label: "Shoe size", value: "10" }]);
-    expect(facts.model).toBe("Not specified");
+    expect(facts.model).toBe("Dunk Low");
     expect(facts.brand).toBe("Nike");
     expect(facts.description).toBe("Worn twice.");
     expect(facts.shipping).toBe("Free shipping");
+  });
+
+  test("fills Jordan brand, model, and title size without guessing a missing size", () => {
+    const coolGrey = dealCardFrontFacts({
+      listing: {
+        title: "Air Jordan 4 Cool Grey 2019 308497-007 Men's US 10",
+        price: 180,
+        category: "Athletic Shoes",
+        condition: "Pre-owned",
+      },
+      productIdentity: {},
+    });
+    expect(coolGrey.brand).toBe("Jordan");
+    expect(coolGrey.model).toBe("Air Jordan 4");
+    expect(coolGrey.specs).toEqual([{ label: "Shoe size", value: "10" }]);
+    expect(coolGrey.description).toBe("Not specified");
+
+    const london = dealCardFrontFacts({
+      listing: {
+        title: "Air Jordan 4 London IV6048-001 Men Size",
+        price: 160,
+        category: "Athletic Shoes",
+      },
+      productIdentity: {},
+    });
+    expect(london.brand).toBe("Jordan");
+    expect(london.model).toBe("Air Jordan 4");
+    expect(london.specs).toEqual([{ label: "Shoe size", value: "Not specified" }]);
   });
 
   test("shows a supplied size outside apparel and never treats missing shipping as zero", () => {

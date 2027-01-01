@@ -1,5 +1,11 @@
 const RULES = [
   { re: /\bplaystation\s*5\b|\bps5\b/i, brand: "Sony", model: "PlayStation 5", category: "electronics" },
+  { re: /\bjordan\s*4\b|\baj4\b/i, brand: "Jordan", model: "Air Jordan 4", category: "sneakers" },
+  { re: /\bjordan\s*1\b|\baj1\b/i, brand: "Jordan", model: "Air Jordan 1", category: "sneakers" },
+  { re: /\bjordan\s*11\b|\baj11\b/i, brand: "Jordan", model: "Air Jordan 11", category: "sneakers" },
+  { re: /\bdunk\s+low\b/i, brand: "Nike", model: "Dunk Low", category: "sneakers" },
+  { re: /\bdunk\s+high\b/i, brand: "Nike", model: "Dunk High", category: "sneakers" },
+  { re: /\bair\s+force\s*1\b|\baf1\b/i, brand: "Nike", model: "Air Force 1", category: "sneakers" },
   { re: /\brolex\s+submariner\b/i, brand: "Rolex", model: "Submariner", category: "watches" },
   { re: /\b126610ln\b/i, brand: "Rolex", model: "Submariner Date 126610LN", category: "watches" },
   { re: /\bcfi-\d+/i, brand: "Sony", model: "PlayStation console", category: "electronics" },

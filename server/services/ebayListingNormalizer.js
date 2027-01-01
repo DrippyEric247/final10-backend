@@ -68,6 +68,8 @@ function normalizeEbayItemSummary(item, options = {}) {
     bidCount: Number(item.bidCount) || 0,
     itemEndDate: item.itemEndDate || null,
     condition: item.condition || '',
+    shortDescription: item.shortDescription || null,
+    brand: item.brand || null,
     seller: seller.username || 'unknown',
     sellerUsername: seller.username || 'unknown',
     sellerFeedbackPercent,

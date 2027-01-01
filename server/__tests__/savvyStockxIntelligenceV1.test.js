@@ -96,7 +96,7 @@ describe('Savvy Core StockX Live Market Intelligence V1', () => {
   test('calculates acquisition, gross spread, and net only with fee and shipping evidence', async () => {
     const core = await loadCore();
     const complete = core.buildResaleSpread({
-      listing: { price: 150, shippingCost: 10, currency: 'USD' },
+      listing: { price: 150, shippingCost: 10, currency: 'USD', condition: 'New with box' },
       market: { highestBidAmount: 190, lowestAskAmount: 220, sellFasterAmount: 215, earnMoreAmount: 225, currencyCode: 'USD' },
     });
     expect(complete.acquisition.total).toBe(160);
@@ -113,6 +113,61 @@ describe('Savvy Core StockX Live Market Intelligence V1', () => {
     });
     expect(partial.quickResale.estimatedNetProfit).toBeNull();
     expect(partial.missing).toEqual(expect.arrayContaining(['eBay shipping']));
+  });
+
+  test('extracts men and half sizes and refuses ambiguous multi-size titles', async () => {
+    const core = await loadCore();
+    expect(core.extractListingIdentity({ title: "Air Jordan 4 Cool Grey 308497-007 Men's US 10" }).normalizedSize).toBe('10');
+    expect(core.extractListingIdentity({ title: "Nike Dunk Low DD1391-100 Men's 6.5" }).normalizedSize).toBe('6.5');
+    const london = core.extractListingIdentity({ title: 'Air Jordan 4 London IV6048-001 Men Size' });
+    expect(london.styleId).toBe('IV6048-001');
+    expect(london.normalizedSize).toBeNull();
+    expect(london.brand).toBe('Jordan');
+    expect(london.model).toBe('Air Jordan 4');
+    const ranged = core.extractListingIdentity({ title: "Adidas Samba US Men's Size 7-12" });
+    expect(ranged.sizeAmbiguous).toBe(true);
+    expect(ranged.normalizedSize).toBeNull();
+    const dual = core.extractListingIdentity({ title: 'Nike Dunk Low Mens 6 Womens 7.5' });
+    expect(dual.sizeAmbiguous).toBe(true);
+    expect(core.pickVariant(ranged, [{ variantId: 'v7', variantValue: '7' }, { variantId: 'v8', variantValue: '8' }]).matched).toBe(false);
+  });
+
+  test('uses item specifics for size and does not attach another size quote', async () => {
+    const core = await loadCore();
+    const identity = core.extractListingIdentity({
+      title: 'Air Jordan 4 London IV6048-001 Men Size',
+      aspects: [{ name: 'US Shoe Size', value: '10.5' }],
+    });
+    expect(identity.normalizedSize).toBe('10.5');
+    expect(identity.sizeSource).toBe('ebay_item_specifics');
+    const matched = core.pickVariant(identity, [
+      { variantId: 'v10', variantValue: '10' },
+      { variantId: 'v105', variantValue: '10.5' },
+    ]);
+    expect(matched.variant.variantId).toBe('v105');
+    const mismatch = core.pickVariant(identity, [{ variantId: 'v9', variantValue: '9' }]);
+    expect(mismatch.matched).toBe(false);
+    expect(mismatch.reason).toBe('size_mismatch');
+  });
+
+  test('suppresses actionable net estimates for pre-owned and auction bids', async () => {
+    const core = await loadCore();
+    const market = { highestBidAmount: 190, lowestAskAmount: 220, currencyCode: 'USD' };
+    const preowned = core.buildResaleSpread({
+      listing: { price: 150, shippingCost: 10, currency: 'USD', condition: 'Pre-owned' },
+      market,
+    });
+    expect(preowned.hypothetical).toBe(true);
+    expect(preowned.quickResale.estimatedNetProfit).toBeNull();
+    expect(preowned.quickResale.grossSpread).toBeNull();
+
+    const auction = core.buildResaleSpread({
+      listing: { price: 150, shippingCost: 10, currency: 'USD', condition: 'New with box', isAuction: true, isCurrentBid: true },
+      market,
+    });
+    expect(auction.auctionBidOnly).toBe(true);
+    expect(auction.quickResale.estimatedNetProfit).toBeNull();
+    expect(auction.missing).toEqual(expect.arrayContaining(['final auction acquisition cost']));
   });
 
   test('prevents duplicate in-flight marketplace intelligence requests', async () => {
