@@ -13,7 +13,7 @@ export default function SearchLadderStatus({
       aria-label="Search ladder status"
     >
       <p className="text-[11px] font-black tracking-[0.16em] uppercase text-cyan-200 m-0">
-        Search ladder
+        Best Move (Beta)
       </p>
       <h3 className="text-lg sm:text-xl font-black text-white mt-1 mb-2">
         Stage reached: {explanation.stageLabel}

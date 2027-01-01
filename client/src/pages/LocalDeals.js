@@ -70,7 +70,7 @@ import {
   useServerListingRanks,
 } from '../lib/serverListingRanking';
 import DealPhilosophyBanner from '../components/navigation/DealPhilosophyBanner';
-import { listingModeForSearchMode, readPersistedSearchMode, writePersistedSearchMode } from '../lib/dealSearchMode';
+import { DEFAULT_DEAL_SEARCH_MODE, listingModeForSearchMode, writePersistedSearchMode } from '../lib/dealSearchMode';
 import {
   BUYER_PROTECTION_FILTER_MODES,
   detectBuyerProtectionVertical,
@@ -151,7 +151,7 @@ const LocalDeals = () => {
   const [searchInput, setSearchInput] = useState(() => restoredHunt?.searchInput || '');
   const [query, setQuery] = useState(() => restoredHunt?.query || '');
   const [categoryId, setCategoryId] = useState(() => restoredHunt?.categoryId || '');
-  const [mode, setMode] = useState(() => restoredHunt?.mode || readPersistedSearchMode());
+  const [mode, setMode] = useState(() => restoredHunt?.mode || DEFAULT_DEAL_SEARCH_MODE);
   const [openHuntId, setOpenHuntId] = useState(() => restoredHunt?.openHuntId || '');
   const [huntSelections, setHuntSelections] = useState(() => restoredHunt?.huntSelections || emptySelections());
   const [huntConstraints, setHuntConstraints] = useState(() => restoredHunt?.huntConstraints || null);
@@ -274,7 +274,7 @@ const LocalDeals = () => {
   };
 
   const executeSearch = (raw, opts = {}) => {
-    const { preserveCategory = true, loadingMessage = null, source = 'search_bar', keepConstraints = false } = opts;
+    const { preserveCategory = true, loadingMessage = null, source = 'search_bar', keepConstraints = false, searchMode = mode } = opts;
     if (!keepConstraints) setHuntConstraints(null);
     const q = String(raw || '').trim();
     if (!q) return;
@@ -283,10 +283,10 @@ const LocalDeals = () => {
       setHuntSessionKey(huntSessionIdRef.current);
     }
     setHuntStage('hunting');
-    if (mode === 'best_move') {
+    if (searchMode === 'best_move') {
       runBoostedSearch(q, { preserveCategory, loadingMessage });
     } else {
-      runModeSearch(q, mode, { preserveCategory, loadingMessage, source });
+      runModeSearch(q, searchMode, { preserveCategory, loadingMessage, source });
     }
   };
 
@@ -1001,6 +1001,8 @@ const LocalDeals = () => {
     setLoadingMore(false);
     setLoadMoreError('');
     setHuntLaneLoadingMessage(null);
+    setMode(DEFAULT_DEAL_SEARCH_MODE);
+    writePersistedSearchMode(DEFAULT_DEAL_SEARCH_MODE);
     setHuntStage('search');
     searchInputUserEditedRef.current = false;
     if (location.search) {
@@ -1019,6 +1021,8 @@ const LocalDeals = () => {
     const inferred = inferHuntCategory(q);
     setOpenHuntId(inferred ? inferred.id : '');
     setShowAdvancedHunt(false);
+    setMode(DEFAULT_DEAL_SEARCH_MODE);
+    writePersistedSearchMode(DEFAULT_DEAL_SEARCH_MODE);
     setHuntStage('customize');
   };
 
@@ -1092,7 +1096,9 @@ const LocalDeals = () => {
               setHuntConstraints(null);
               setHuntSelections(emptySelections());
               setOpenHuntId('');
-              executeSearch(searchInput, { preserveCategory: false, source: 'savvy_hunt_skip' });
+              setMode(DEFAULT_DEAL_SEARCH_MODE);
+              writePersistedSearchMode(DEFAULT_DEAL_SEARCH_MODE);
+              executeSearch(searchInput, { preserveCategory: false, source: 'savvy_hunt_skip', searchMode: DEFAULT_DEAL_SEARCH_MODE });
             }}
             onHunt={launchGuidedHunt}
           />

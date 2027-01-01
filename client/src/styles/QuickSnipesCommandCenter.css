@@ -723,6 +723,13 @@
   opacity: 0.9;
 }
 
+.qscc-search-mode__help {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+
 .qscc-search-ladder {
   margin: 0 0 1rem;
 }
