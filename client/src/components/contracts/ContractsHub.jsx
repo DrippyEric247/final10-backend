@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { CheckCircle2, ClipboardList, X } from 'lucide-react';
@@ -7,6 +7,8 @@ import useContracts from '../../hooks/useContracts';
 import { DEFAULT_CONTRACTS_APP_ID } from '../../lib/contractsBus';
 import ContractCard from './ContractCard';
 import '../../styles/ContractsHub.css';
+
+const HISTORY_KEY = 'f10ContractsHub';
 
 /**
  * Universal Savvy Contracts dashboard — app-scoped missions + universe cross-app objectives.
@@ -21,6 +23,10 @@ export default function ContractsHub({
   const reduceMotion = useReducedMotion();
   const { user } = useAuth();
   const [tab, setTab] = useState(intent?.tab === 'completed' ? 'completed' : 'active');
+  const closeBtnRef = useRef(null);
+  const previousFocusRef = useRef(null);
+  const pushedHistoryRef = useRef(false);
+  const closingFromPopRef = useRef(false);
 
   const {
     loading,
@@ -48,6 +54,52 @@ export default function ContractsHub({
     [universeContracts]
   );
 
+  useEffect(() => {
+    if (!open) return undefined;
+    previousFocusRef.current = document.activeElement;
+    const scrollY = window.scrollY;
+    const previousOverflow = document.body.style.overflow;
+    const previousPaddingRight = document.body.style.paddingRight;
+    document.body.style.overflow = 'hidden';
+    closeBtnRef.current?.focus({ preventScroll: true });
+
+    try {
+      window.history.pushState({ [HISTORY_KEY]: true }, '');
+      pushedHistoryRef.current = true;
+    } catch {
+      pushedHistoryRef.current = false;
+    }
+
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      onClose?.();
+    };
+    const onPop = () => {
+      closingFromPopRef.current = true;
+      pushedHistoryRef.current = false;
+      onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('popstate', onPop);
+
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('popstate', onPop);
+      document.body.style.overflow = previousOverflow;
+      document.body.style.paddingRight = previousPaddingRight;
+      window.scrollTo(0, scrollY);
+      const restoreTarget = previousFocusRef.current;
+      if (restoreTarget && typeof restoreTarget.focus === 'function') {
+        restoreTarget.focus({ preventScroll: true });
+      }
+      if (pushedHistoryRef.current && !closingFromPopRef.current && window.history.state?.[HISTORY_KEY]) {
+        pushedHistoryRef.current = false;
+        window.history.back();
+      }
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return createPortal(
@@ -55,17 +107,15 @@ export default function ContractsHub({
       className="f10-contracts-hub"
       initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
       role="dialog"
       aria-modal="true"
       aria-label="Contracts"
     >
-      <button type="button" className="f10-contracts-hub__backdrop" aria-label="Close" onClick={onClose} />
+      <button type="button" className="f10-contracts-hub__backdrop" aria-label="Close Contracts" onClick={onClose} />
       <motion.div
         className="f10-contracts-hub__panel"
         initial={reduceMotion ? false : { y: '6%', opacity: 0.96 }}
         animate={{ y: 0, opacity: 1 }}
-        exit={reduceMotion ? undefined : { y: '8%', opacity: 0 }}
         transition={{ type: 'spring', stiffness: 340, damping: 36 }}
       >
         <header className="f10-contracts-hub__header">
@@ -78,7 +128,13 @@ export default function ContractsHub({
                 Complete objectives. Earn rewards. Keep progressing through the Savvy Universe.
               </p>
             </div>
-            <button type="button" className="f10-contracts-hub__close" onClick={onClose} aria-label="Close">
+            <button
+              ref={closeBtnRef}
+              type="button"
+              className="f10-contracts-hub__close"
+              onClick={onClose}
+              aria-label="Close Contracts"
+            >
               <X size={18} strokeWidth={2.4} />
             </button>
           </div>

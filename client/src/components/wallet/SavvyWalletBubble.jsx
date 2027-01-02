@@ -14,6 +14,13 @@ import { playSavvyWalletSound, playUiClick } from "../../lib/savvyWalletSound";
 import { formatSavvyMultiplierLabel } from "../../lib/savvyMultiplierBarView";
 import { openCamoLocker } from "../../lib/camoLockerBus";
 import { openContractsHub } from "../../lib/contractsBus";
+import { POWER_TOAST_EVENT } from "../../lib/final10PowerFeedback";
+import { FTUE_ACTION_EVENT } from "../../lib/ftueConfig";
+import {
+  hasSeenFirstPoints,
+  remainingStatusRewardActions,
+  statusRewardReminderCopy,
+} from "../../lib/firstRunNoticeSession";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { SCOUT_COPY } from "../../config/savvyScoutBranding";
 import ActiveBoostsBar from "../inventory/ActiveBoostsBar";
@@ -147,6 +154,7 @@ function WalletBody({
   toggleMute,
   wallet,
   onMinimize,
+  statusRewardCopy,
 }) {
   return (
     <>
@@ -318,6 +326,12 @@ function WalletBody({
 
             <SavvyCashbackPreview />
 
+            {statusRewardCopy ? (
+              <div className="savvy-wallet-status-reward" role="status">
+                {statusRewardCopy}
+              </div>
+            ) : null}
+
             <motion.div
               className="savvy-wallet-actions"
               initial={reduceMotion ? false : { opacity: 0, y: 6 }}
@@ -438,11 +452,31 @@ function SavvyWallet({ preferenceKey }) {
   const [coins, setCoins] = useState([]);
   const [legendGlow, setLegendGlow] = useState(false);
   const [ephemeralRecent, setEphemeralRecent] = useState([]);
+  const [statusRewardCopy, setStatusRewardCopy] = useState(() =>
+    hasSeenFirstPoints() ? statusRewardReminderCopy() : ""
+  );
 
   const multLabel = formatSavvyMultiplierLabel(multiplier);
   const { band, pct } = useMemo(() => tierProgress(canonicalSavvy), [canonicalSavvy]);
 
   const refreshWallet = useCallback(() => setWallet(getWalletSnapshot()), []);
+  const refreshStatusReward = useCallback(() => {
+    setStatusRewardCopy(hasSeenFirstPoints() && remainingStatusRewardActions() > 0 ? statusRewardReminderCopy() : "");
+  }, []);
+
+  useEffect(() => {
+    refreshStatusReward();
+    const refreshSoon = () => {
+      refreshStatusReward();
+      queueMicrotask(refreshStatusReward);
+    };
+    window.addEventListener(FTUE_ACTION_EVENT, refreshSoon);
+    window.addEventListener(POWER_TOAST_EVENT, refreshSoon);
+    return () => {
+      window.removeEventListener(FTUE_ACTION_EVENT, refreshSoon);
+      window.removeEventListener(POWER_TOAST_EVENT, refreshSoon);
+    };
+  }, [refreshStatusReward]);
 
   function setExpandedByUser(next) {
     if (rootRef.current?.contains(document.activeElement)) {
@@ -570,6 +604,7 @@ function SavvyWallet({ preferenceKey }) {
     toggleMute,
     wallet,
     onMinimize: minimize,
+    statusRewardCopy,
   };
 
   const flyPortal =
@@ -775,6 +810,12 @@ function SavvyWallet({ preferenceKey }) {
             </div>
 
             <SavvyCashbackPreview />
+
+            {statusRewardCopy ? (
+              <div className="savvy-wallet-status-reward" role="status">
+                {statusRewardCopy}
+              </div>
+            ) : null}
 
             <motion.div
               className="savvy-wallet-actions"

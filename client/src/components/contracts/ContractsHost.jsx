@@ -1,16 +1,19 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AnimatePresence } from 'framer-motion';
+import { useAuth } from '../../context/AuthContext';
 import ContractsHub from './ContractsHub';
 import {
   CONTRACTS_CLOSE_EVENT,
   CONTRACTS_OPEN_EVENT,
   DEFAULT_CONTRACTS_APP_ID,
+  openContractsHub,
 } from '../../lib/contractsBus';
 
 /**
  * Mount once per app. Listens on the universal bus so any surface can open Contracts.
+ * The floating HUD launcher is gone; wallet, More, and the keyboard shortcut remain.
  */
 export default function ContractsHost() {
+  const { user } = useAuth();
   const [intent, setIntent] = useState(null);
 
   useEffect(() => {
@@ -24,19 +27,28 @@ export default function ContractsHost() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!user) return undefined;
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'c') {
+        openContractsHub({ appId: DEFAULT_CONTRACTS_APP_ID, source: 'keyboard_shortcut' });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [user]);
+
   const close = useCallback(() => setIntent(null), []);
 
+  if (!intent) return null;
+
   return (
-    <AnimatePresence>
-      {intent ? (
-        <ContractsHub
-          key={intent.ts || 'contracts-hub'}
-          open
-          onClose={close}
-          appId={intent.appId || DEFAULT_CONTRACTS_APP_ID}
-          intent={intent}
-        />
-      ) : null}
-    </AnimatePresence>
+    <ContractsHub
+      key={intent.ts || 'contracts-hub'}
+      open
+      onClose={close}
+      appId={intent.appId || DEFAULT_CONTRACTS_APP_ID}
+      intent={intent}
+    />
   );
 }

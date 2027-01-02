@@ -41,11 +41,11 @@
 .f10-contracts-hub {
   position: fixed;
   inset: 0;
-  z-index: 2147483000;
+  z-index: 2147483600;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 0;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
 }
 
 .f10-contracts-hub__backdrop {
@@ -62,7 +62,7 @@
   z-index: 1;
   width: 100%;
   max-width: 920px;
-  max-height: min(92vh, 900px);
+  max-height: min(92dvh, 900px);
   display: flex;
   flex-direction: column;
   border-radius: 22px 22px 0 0;
@@ -76,7 +76,7 @@
 }
 
 .f10-contracts-hub__header {
-  padding: 14px 16px 10px;
+  padding: max(14px, env(safe-area-inset-top, 0px)) 16px 10px;
   border-bottom: 1px solid rgba(56, 189, 248, 0.18);
 }
 
@@ -108,13 +108,20 @@
 .f10-contracts-hub__close {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  background: rgba(2, 6, 23, 0.65);
-  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(2, 6, 23, 0.85);
+  color: #f8fafc;
   cursor: pointer;
+  touch-action: manipulation;
+}
+
+.f10-contracts-hub__close:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 2px;
 }
 
 .f10-contracts-hub__stats {
@@ -180,6 +187,8 @@
 .f10-contracts-hub__body {
   flex: 1 1 auto;
   overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 12px 16px 16px;
 }
 
@@ -417,7 +426,7 @@
 }
 
 .f10-contracts-hub__refresh {
-  margin: 0 16px 14px;
+  margin: 0 16px max(14px, env(safe-area-inset-bottom, 0px));
   min-height: 34px;
   border-radius: 999px;
   border: 1px solid rgba(148, 163, 184, 0.22);
