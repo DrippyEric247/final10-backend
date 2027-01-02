@@ -528,12 +528,20 @@ const LocalDeals = () => {
     let next;
     if (mode === 'best_move') {
       const weight = { buy_now_better: 4, auction_better: 3, wait_and_watch: 2, pass: 1 };
-      if (sorted.some((x) => x.serverRanked)) {
+      if (sorted.some((x) => x.packFill)) {
+        sorted.sort(
+          (a, b) =>
+            Number(Boolean(b.packFill?.verifiedBestMove)) - Number(Boolean(a.packFill?.verifiedBestMove)) ||
+            (Number(a.packFill?.order) || 0) - (Number(b.packFill?.order) || 0)
+        );
+        next = sorted;
+      } else if (sorted.some((x) => x.serverRanked)) {
         sorted.sort(
           (a, b) =>
             (Number(a.rankPosition) || 999) - (Number(b.rankPosition) || 999) ||
             (Number(b.rankScore) || 0) - (Number(a.rankScore) || 0)
         );
+        next = showPass ? sorted : sorted.filter((x) => x.recommendationType !== 'pass');
       } else {
         sorted.sort(
           (a, b) =>
@@ -545,8 +553,8 @@ const LocalDeals = () => {
               : 0) ||
             (Number(b.confidenceScore) || 0) - (Number(a.confidenceScore) || 0)
         );
+        next = showPass ? sorted : sorted.filter((x) => x.recommendationType !== 'pass');
       }
-      next = showPass ? sorted : sorted.filter((x) => x.recommendationType !== 'pass');
     } else {
       next = sorted;
     }

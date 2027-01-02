@@ -1,7 +1,11 @@
+import fs from 'fs';
+import path from 'path';
 import {
+  DEAL_PACK_CAPACITY,
   dedupeListings,
   explainLadderOutcome,
   filterListingsForStage,
+  isVerifiedBestMoveCandidate,
   listingViolatesHardConstraints,
   runSearchLadder,
 } from '../searchLadder';
@@ -30,15 +34,44 @@ function listing(id, extra = {}) {
   };
 }
 
+function verifiedListing(id, extra = {}) {
+  return listing(id, {
+    title: extra.title || `Nike Dunk Low Retro ${id}`,
+    trustScore: 88,
+    trustLevel: 'high',
+    safeToRecommend: true,
+    sellerFeedbackCount: 240,
+    sellerFeedbackPercent: 99.2,
+    shippingCost: 0,
+    condition: 'New',
+    authenticityGuaranteeStatus: 'eligible',
+    authenticationStatus: 'CONFIRMED_ELIGIBLE',
+    ...extra,
+  });
+}
+
+function ids(result) {
+  return result.items.map((row) => row.itemId);
+}
+
 describe('Savvy Intelligent Search Ladder V1', () => {
   beforeEach(() => {
     resetHuntSearchAccountingForTests();
   });
 
-  test('stays on Best Move when mixed results are suitable', async () => {
+  test('uses the existing deal pack capacity', () => {
+    const packSrc = fs.readFileSync(
+      path.join(__dirname, '../../components/scoutCards/ScoutDealDiscoveryResults.jsx'),
+      'utf8'
+    );
+    expect(packSrc).toMatch(/export const PACK_SIZE = 6/);
+    expect(DEAL_PACK_CAPACITY).toBe(6);
+  });
+
+  test('stays on Best Move when verified results fill the pack', async () => {
     const fetchListings = jest.fn(async () => ({
       mock: false,
-      normalizedItems: [listing('a'), listing('b', { isAuction: true, isBuyNow: false, currentBidPrice: 40, buyNowPrice: null, price: 40 })],
+      normalizedItems: [1, 2, 3, 4, 5, 6].map((n) => verifiedListing(`v${n}`)),
     }));
     const result = await runSearchLadder({
       requestedMode: 'best_move',
@@ -47,7 +80,8 @@ describe('Savvy Intelligent Search Ladder V1', () => {
       huntId: 'hunt-1',
     });
     expect(result.stageReached).toBe('best_move');
-    expect(result.items).toHaveLength(2);
+    expect(result.items).toHaveLength(6);
+    expect(result.items.every((row) => row.packFill?.verifiedBestMove)).toBe(true);
     expect(fetchListings).toHaveBeenCalledTimes(1);
     expect(result.accounting.searchCount).toBe(1);
   });
@@ -69,8 +103,11 @@ describe('Savvy Intelligent Search Ladder V1', () => {
       huntId: 'hunt-2',
     });
     expect(result.stageReached).toBe('buy_now');
-    expect(result.items.map((row) => row.itemId)).toEqual(['bin-1']);
+    expect(ids(result)).toEqual(['bin-1']);
+    expect(result.items[0].packFill.verifiedBestMove).toBe(false);
+    expect(result.items[0].packFill.badge).toMatch(/Buy It Now/);
     expect(result.explanation.why).toMatch(/Buy It Now/);
+    expect(result.explanation.packSummary).toMatch(/Partial deal pack/);
   });
 
   test('falls back to Auctions after Buy It Now is empty', async () => {
@@ -88,7 +125,7 @@ describe('Savvy Intelligent Search Ladder V1', () => {
       fetchListings,
       query: 'nike dunk',
     });
-    expect(result.stagesTried).toEqual(['best_move', 'buy_now', 'auction']);
+    expect(result.stagesTried).toEqual(['best_move', 'buy_now', 'auction', 'all']);
     expect(result.stageReached).toBe('auction');
   });
 
@@ -227,6 +264,172 @@ describe('Savvy Intelligent Search Ladder V1', () => {
     expect(result.stageReached).toBe('buy_now');
     expect(fetchListings).toHaveBeenCalledTimes(1);
     expect(fetchListings.mock.calls[0][0].listingMode).toBe('buy_now');
+  });
+
+  test('returns an empty market awareness pack when every stage is empty', async () => {
+    const fetchListings = jest.fn(async () => ({ mock: false, normalizedItems: [] }));
+    const result = await runSearchLadder({
+      requestedMode: 'best_move',
+      fetchListings,
+      query: 'nike dunk',
+    });
+    expect(result.stageReached).toBe('market_awareness');
+    expect(result.items).toHaveLength(0);
+  });
+
+  test('keeps a one-card pack honest when later stages add nothing', async () => {
+    const fetchListings = jest.fn(async ({ listingMode, ladderStage }) => {
+      if (ladderStage === 'best_move') {
+        return { mock: false, normalizedItems: [verifiedListing('only-1')] };
+      }
+      return { mock: false, normalizedItems: [] };
+    });
+    const result = await runSearchLadder({
+      requestedMode: 'best_move',
+      fetchListings,
+      query: 'nike dunk',
+    });
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].packFill.verifiedBestMove).toBe(true);
+    expect(result.stageReached).toBe('best_move');
+    expect(result.explanation.packSummary).toMatch(/Partial deal pack: 1/);
+  });
+
+  test('fills an underfilled Best Move pack from later eligible stages', async () => {
+    const fetchListings = jest.fn(async ({ listingMode, ladderStage }) => {
+      if (ladderStage === 'best_move') {
+        return { mock: false, normalizedItems: [verifiedListing('bm-1'), verifiedListing('bm-2')] };
+      }
+      if (listingMode === 'buy_now') {
+        return { mock: false, normalizedItems: [listing('bin-a'), listing('bin-b')] };
+      }
+      if (listingMode === 'auction') {
+        return {
+          mock: false,
+          normalizedItems: [
+            listing('auc-a', { isAuction: true, isBuyNow: false, currentBidPrice: 40, buyNowPrice: null, price: 40, secondsRemaining: 600 }),
+            listing('auc-b', { isAuction: true, isBuyNow: false, currentBidPrice: 42, buyNowPrice: null, price: 42, secondsRemaining: 800 }),
+          ],
+        };
+      }
+      return { mock: false, normalizedItems: [] };
+    });
+    const result = await runSearchLadder({
+      requestedMode: 'best_move',
+      fetchListings,
+      query: 'nike dunk',
+    });
+    expect(result.items).toHaveLength(6);
+    expect(ids(result).slice(0, 2)).toEqual(['bm-1', 'bm-2']);
+    expect(result.items[0].packFill.badge).toBe('Verified Best Move');
+    expect(result.items[2].packFill.verifiedBestMove).toBe(false);
+    expect(result.stageReached).toBe('auction');
+    expect(result.accounting.searchCount).toBe(1);
+    expect(fetchListings.mock.calls.length).toBeLessThanOrEqual(4);
+  });
+
+  test('stops once the pack is exactly full', async () => {
+    const fetchListings = jest.fn(async ({ listingMode, ladderStage }) => {
+      if (ladderStage === 'best_move') {
+        return { mock: false, normalizedItems: [verifiedListing('full-1'), verifiedListing('full-2')] };
+      }
+      if (listingMode === 'buy_now') {
+        return {
+          mock: false,
+          normalizedItems: [listing('full-3'), listing('full-4'), listing('full-5'), listing('full-6'), listing('full-7')],
+        };
+      }
+      return { mock: false, normalizedItems: [listing('should-not-need')] };
+    });
+    const result = await runSearchLadder({
+      requestedMode: 'best_move',
+      fetchListings,
+      query: 'nike dunk',
+    });
+    expect(result.items.length).toBeGreaterThanOrEqual(6);
+    expect(ids(result)).not.toContain('should-not-need');
+    expect(fetchListings.mock.calls.some((call) => call[0].listingMode === 'auction')).toBe(false);
+  });
+
+  test('does not duplicate cards across stages', async () => {
+    const shared = listing('dup-1');
+    const fetchListings = jest.fn(async ({ listingMode, ladderStage }) => {
+      if (ladderStage === 'best_move') {
+        return { mock: false, normalizedItems: [verifiedListing('bm-dup'), shared] };
+      }
+      if (listingMode === 'buy_now') {
+        return { mock: false, normalizedItems: [shared, listing('bin-new')] };
+      }
+      return { mock: false, normalizedItems: [] };
+    });
+    const result = await runSearchLadder({
+      requestedMode: 'best_move',
+      fetchListings,
+      query: 'nike dunk',
+    });
+    expect(ids(result).filter((id) => id === 'dup-1')).toHaveLength(1);
+    expect(new Set(ids(result)).size).toBe(result.items.length);
+  });
+
+  test('returns a partial pack when inventory is exhausted', async () => {
+    const fetchListings = jest.fn(async ({ ladderStage }) => {
+      if (ladderStage === 'best_move') {
+        return { mock: false, normalizedItems: [verifiedListing('ex-1'), listing('ex-2')] };
+      }
+      return { mock: false, normalizedItems: [] };
+    });
+    const result = await runSearchLadder({
+      requestedMode: 'best_move',
+      fetchListings,
+      query: 'nike dunk',
+    });
+    expect(result.items.length).toBeGreaterThan(0);
+    expect(result.items.length).toBeLessThan(DEAL_PACK_CAPACITY);
+    expect(result.explanation.packSummary).toMatch(/Partial deal pack/);
+  });
+
+  test('does not fill a pack by relaxing hard filters', async () => {
+    const constraints = { maxPrice: '100', conditionIds: '1000', aspectFilter: 'US Shoe Size:10' };
+    const fetchListings = jest.fn(async ({ listingMode, ladderStage }) => {
+      if (ladderStage === 'best_move') {
+        return {
+          mock: false,
+          normalizedItems: [verifiedListing('keep', { title: 'Nike Dunk Low Size 10', price: 80, shippingCost: 10 })],
+        };
+      }
+      return {
+        mock: false,
+        listingMode,
+        normalizedItems: [
+          listing('over', { title: 'Nike Dunk Low Size 10', price: 90, shippingCost: 20 }),
+          listing('used', { title: 'Nike Dunk Low Size 10', condition: 'Used', conditionId: '3000' }),
+          listing('size', { title: 'Nike Dunk Low Size 9' }),
+          listing('rep', { title: 'Nike Dunk Low replica Size 10' }),
+          listing('lace', { title: 'Replacement laces for Nike Dunk Size 10' }),
+          listing('ended', {
+            title: 'Nike Dunk Low Size 10',
+            isAuction: true,
+            isBuyNow: false,
+            buyNowPrice: null,
+            currentBidPrice: 40,
+            price: 40,
+            secondsRemaining: 0,
+          }),
+        ],
+      };
+    });
+    const result = await runSearchLadder({
+      requestedMode: 'best_move',
+      fetchListings,
+      query: 'nike dunk',
+      constraints,
+    });
+    expect(ids(result)).toEqual(['keep']);
+  });
+
+  test('does not treat a general listing as a verified Best Move', () => {
+    expect(isVerifiedBestMoveCandidate(verifiedListing('g1'), 'nike dunk')).toBe(true);
+    expect(isVerifiedBestMoveCandidate(listing('plain'), 'nike dunk')).toBe(false);
   });
 
   test('counts one hunt as one standard search across ladder stages', async () => {

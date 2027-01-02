@@ -20,6 +20,9 @@ export default function SearchLadderStatus({
       </h3>
       <p className="text-sm text-slate-200 leading-relaxed m-0">{explanation.why}</p>
       <p className="text-sm text-slate-300 leading-relaxed mt-2 mb-0">{explanation.coverage}</p>
+      {explanation.packSummary ? (
+        <p className="text-sm text-slate-300 leading-relaxed mt-2 mb-0">{explanation.packSummary}</p>
+      ) : null}
       <p className="text-xs text-slate-400 leading-relaxed mt-2 mb-0">{explanation.honesty}</p>
       {showDealAlert && query ? (
         <div className="mt-3">
