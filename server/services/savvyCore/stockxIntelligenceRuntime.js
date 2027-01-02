@@ -201,9 +201,11 @@ async function matchListingToStockX(listing = {}, { allowAi = false } = {}) {
   identity = assisted.identity;
 
   const cacheKey = [
-    'match',
+    'match-v2',
     listingIdOf(listing) || listing.title,
     identity.styleId || '',
+    identity.silhouette || '',
+    identity.collab || '',
     identity.normalizedSize || '',
     identity.sizeSystem || '',
     listing.condition || '',
@@ -211,28 +213,43 @@ async function matchListingToStockX(listing = {}, { allowAi = false } = {}) {
   ].join('|');
 
   const remembered = await memory.remember(cacheKey, async () => {
-    const search = await pacedGet('/catalog/search', {
-      query: String(identity.searchQuery || identity.title).slice(0, 100),
-      pageNumber: 1,
-      pageSize: 8,
-    });
-    if (!search.ok) {
-      return {
-        matched: false,
-        reason: search.status === 429 ? 'rate_limited' : 'stockx_search_failed',
-        httpStatus: search.status,
-        identity,
-      };
+    const queries = (identity.searchQueries && identity.searchQueries.length
+      ? identity.searchQueries
+      : [identity.searchQuery || identity.title]
+    ).map((query) => String(query).slice(0, 100));
+    let picked = { matched: false, reason: 'no_candidate', confidence: 'none', product: null, score: 0 };
+    let lastSearchFailure = null;
+    const attemptedQueries = [];
+    for (const query of queries) {
+      attemptedQueries.push(query);
+      const search = await pacedGet('/catalog/search', {
+        query,
+        pageNumber: 1,
+        pageSize: 8,
+      });
+      if (!search.ok) {
+        lastSearchFailure = {
+          matched: false,
+          reason: search.status === 429 ? 'rate_limited' : 'stockx_search_failed',
+          httpStatus: search.status,
+          identity,
+        };
+        if (search.status === 429) return lastSearchFailure;
+        continue;
+      }
+      const products = (Array.isArray(search.data?.products) ? search.data.products : []).map(summarizeProduct).filter(Boolean);
+      picked = core.pickBestProduct(identity, products);
+      if (picked.matched) break;
     }
-    const products = (Array.isArray(search.data?.products) ? search.data.products : []).map(summarizeProduct).filter(Boolean);
-    const picked = core.pickBestProduct(identity, products);
     if (!picked.matched) {
+      if (lastSearchFailure && picked.reason === 'no_candidate') return lastSearchFailure;
       return {
         matched: false,
         reason: picked.reason,
         confidence: picked.confidence,
         identity,
         closestTitle: picked.closestTitle || null,
+        attemptedQueries,
       };
     }
 
@@ -329,6 +346,9 @@ async function matchListingToStockX(listing = {}, { allowAi = false } = {}) {
       sizeReason: identity.sizeReason || null,
       sizeSource: identity.sizeSource || null,
       sizeAmbiguous: Boolean(identity.sizeAmbiguous),
+      silhouette: identity.silhouette || null,
+      collab: identity.collab || null,
+      styleId: identity.styleId || null,
       variantMatched: Boolean(value.variantMatched),
       marketAttached: Boolean(value.market),
     },

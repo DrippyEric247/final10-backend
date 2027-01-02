@@ -187,4 +187,110 @@ describe('Savvy Core StockX Live Market Intelligence V1', () => {
     expect(cached.cacheHit).toBe(true);
     expect(calls).toBe(1);
   });
+
+  test('normalizes Dior style IDs, aliases, and High versus Low', async () => {
+    const core = await loadCore();
+    expect(core.extractStyleId('CN8607 002 Air Jordan 1 Dior')).toBe('CN8607-002');
+    expect(core.extractStyleId('MPN CN8607002')).toBe('CN8607-002');
+    expect(core.extractListingIdentity({ title: 'DIOR x NIKE AIR JORDAN 1 RE HI OG Sneakers White' }).silhouette).toBe('high');
+    expect(core.extractListingIdentity({ title: 'Air Dior Jordan 1 Low EU 43' }).silhouette).toBe('low');
+
+    const high = core.extractListingIdentity({
+      title: 'Jordan 1 High x Dior - Size 9',
+      brand: 'Dior',
+      condition: 'Pre-owned - Good',
+    });
+    expect(high.brand).toBe('Jordan');
+    expect(high.collab).toBe('dior');
+    const catalog = [
+      { productId: 'high', title: 'Jordan 1 Retro High Dior', brand: 'Jordan', styleId: 'CN8607-002' },
+      { productId: 'low', title: 'Jordan 1 Retro Low Dior', brand: 'Jordan', styleId: 'CN8608-002' },
+      { productId: 'chicago', title: 'Jordan 1 Retro High OG Chicago Lost and Found', brand: 'Jordan', styleId: 'DZ5485-612' },
+    ];
+    const highMatch = core.pickBestProduct(high, catalog);
+    expect(highMatch.matched).toBe(true);
+    expect(highMatch.product.productId).toBe('high');
+
+    const low = core.extractListingIdentity({ title: 'Air Dior Jordan 1 Low Size 10', brand: 'Dior' });
+    const lowMatch = core.pickBestProduct(low, catalog);
+    expect(lowMatch.matched).toBe(true);
+    expect(lowMatch.product.productId).toBe('low');
+    expect(core.pickBestProduct(high, [catalog[1]]).matched).toBe(false);
+  });
+
+  test('uses style code aspects and retries with normalized catalog queries', async () => {
+    const core = await loadCore();
+    const identity = core.extractListingIdentity({
+      title: 'CN8607 002 Air Jordan 1 Dior',
+      aspects: [
+        { name: 'Style Code', value: 'CN8607 002' },
+        { name: 'US Shoe Size', value: '11' },
+        { name: 'Brand', value: 'Air Jordan' },
+        { name: 'Model', value: 'Air Jordan 1 High' },
+      ],
+    });
+    expect(identity.styleId).toBe('CN8607-002');
+    expect(identity.normalizedSize).toBe('11');
+    expect(identity.searchQueries[0]).toBe('CN8607-002');
+    expect(identity.searchQueries).toEqual(expect.arrayContaining(['Jordan 1 high dior']));
+    const matched = core.pickBestProduct(identity, [
+      { productId: 'high', title: 'Jordan 1 Retro High Dior', brand: 'Jordan', styleId: 'CN8607-002' },
+      { productId: 'low', title: 'Jordan 1 Retro Low Dior', brand: 'Jordan', styleId: 'CN8608-002' },
+    ]);
+    expect(matched.reason).toBe('style_id_exact');
+  });
+
+  test('refuses conflicting sizes, EU-only guesses, and non-footwear Dior merch', async () => {
+    const core = await loadCore();
+    const conflict = core.extractListingIdentity({
+      title: 'Jordan 1 High x Dior - Size 9',
+      aspects: [{ name: 'US Shoe Size', value: '8.5' }],
+    });
+    expect(conflict.sizeAmbiguous).toBe(true);
+    expect(conflict.sizeReason).toBe('ambiguous_conflicting_size');
+    expect(core.pickVariant(conflict, [{ variantId: 'v9', variantValue: '9' }, { variantId: 'v85', variantValue: '8.5' }]).matched).toBe(false);
+
+    const euOnly = core.extractListingIdentity({ title: 'Dior x Air Jordan 1 Retro High OG - Size EUR 40' });
+    expect(euOnly.normalizedSize).toBeNull();
+
+    const youth = core.extractListingIdentity({ title: 'NIKE DIOR Air Jordan 1 Retro High CN8607-002 Luxury Sneaker Grey Sz 6.5Y' });
+    expect(youth.sizeAmbiguous).toBe(false);
+    expect(youth.normalizedSize).toBe('6.5');
+    expect(youth.sizeSystem).toBe('youth');
+
+    const deck = core.extractListingIdentity({ title: 'Jordan 1 dior X Steph morris deck Limited to 50 Rare Signed Complexland' });
+    expect(core.rejectReasonForListing(deck)).toBe('accessory_excluded');
+  });
+
+  test('treats German new-with-box as comparable new and keeps pre-owned hypothetical', async () => {
+    const core = await loadCore();
+    expect(core.isComparableNewCondition('Neu mit Karton')).toBe(true);
+    expect(core.isComparableNewCondition('New with tags')).toBe(true);
+    expect(core.isComparableNewCondition('Pre-owned - Good')).toBe(false);
+  });
+
+  test('enriches identity independently for every eligible Dior card title', async () => {
+    const core = await loadCore();
+    const titles = [
+      'Jordan 1 High x Dior - Size 9',
+      'Air Dior Jordan 1 Low Size 10',
+      'Dior Air Jordan 1 High Size 12 Men’s',
+      'DIOR x NIKE AIR JORDAN 1 RE HI OG Sneakers White',
+      'Size 10 - Jordan 1 x Dior High Gray',
+    ];
+    const identities = titles.map((title) => core.extractListingIdentity({ title, condition: 'New with box' }));
+    expect(identities).toHaveLength(5);
+    expect(identities.every((identity) => identity.collab === 'dior')).toBe(true);
+    expect(identities.filter((identity) => identity.silhouette === 'high')).toHaveLength(4);
+    expect(identities[1].silhouette).toBe('low');
+    const catalog = [
+      { productId: 'high', title: 'Jordan 1 Retro High Dior', brand: 'Jordan', styleId: 'CN8607-002' },
+      { productId: 'low', title: 'Jordan 1 Retro Low Dior', brand: 'Jordan', styleId: 'CN8608-002' },
+    ];
+    for (const identity of identities) {
+      const picked = core.pickBestProduct(identity, catalog);
+      expect(picked.matched).toBe(true);
+      expect(picked.product.productId).toBe(identity.silhouette === 'low' ? 'low' : 'high');
+    }
+  });
 });

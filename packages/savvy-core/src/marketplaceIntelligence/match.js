@@ -1,11 +1,17 @@
-import { extractStyleId, parseVariantSize } from "./identity.js";
+import {
+  canonicalBrand,
+  extractCollab,
+  extractSilhouette,
+  extractStyleId,
+  normalizeProductText,
+  parseVariantSize,
+} from "./identity.js";
 
 function tokens(value) {
-  return String(value || "")
+  return normalizeProductText(value)
     .toLowerCase()
-    .replace(/[^a-z0-9.\s-]/g, " ")
     .split(/\s+/)
-    .filter((token) => token.length > 1);
+    .filter((token) => token.length > 1 && !["the", "and", "for", "with"].includes(token));
 }
 
 function overlapScore(a, b) {
@@ -16,10 +22,18 @@ function overlapScore(a, b) {
   return hits / Math.max(left.size, right.length);
 }
 
+function brandsCompatible(identityBrand, productBrand, identityTitle, productTitle) {
+  const left = canonicalBrand(identityBrand, identityTitle);
+  const right = canonicalBrand(productBrand, productTitle);
+  if (!left || !right) return false;
+  return left.toLowerCase() === right.toLowerCase();
+}
+
 export function scoreProductCandidate(identity, product = {}) {
   const reasons = [];
   let score = 0;
-  const productStyle = String(product.styleId || "").toUpperCase();
+  const productTitle = product.title || product.name || "";
+  const productStyle = extractStyleId(product.styleId || "") || String(product.styleId || "").toUpperCase() || null;
   if (identity.styleId && productStyle && identity.styleId === productStyle) {
     score += 60;
     reasons.push("style_id_exact");
@@ -27,18 +41,48 @@ export function scoreProductCandidate(identity, product = {}) {
     return { score: 0, reasons: ["style_id_mismatch"], rejected: true };
   }
 
-  if (identity.brand && product.brand && String(identity.brand).toLowerCase() === String(product.brand).toLowerCase()) {
+  const productSilhouette = extractSilhouette(productTitle);
+  if (identity.silhouetteAmbiguous || productSilhouette.silhouetteAmbiguous) {
+    return { score: 0, reasons: ["silhouette_ambiguous"], rejected: true };
+  }
+  if (identity.silhouette && productSilhouette.silhouette && identity.silhouette !== productSilhouette.silhouette) {
+    return { score: 0, reasons: ["silhouette_mismatch"], rejected: true };
+  }
+  if (identity.silhouette && productSilhouette.silhouette && identity.silhouette === productSilhouette.silhouette) {
+    score += 12;
+    reasons.push("silhouette_match");
+  }
+
+  const productCollab = extractCollab(productTitle);
+  if (identity.collab && productCollab && identity.collab !== productCollab) {
+    return { score: 0, reasons: ["collab_mismatch"], rejected: true };
+  }
+  if (identity.collab && !productCollab && !reasons.includes("style_id_exact")) {
+    return { score: 0, reasons: ["collab_unconfirmed"], rejected: true };
+  }
+  if (identity.collab && productCollab && identity.collab === productCollab) {
+    score += 12;
+    reasons.push("collab_match");
+  }
+
+  if (brandsCompatible(identity.brand, product.brand, identity.title, productTitle)) {
     score += 15;
     reasons.push("brand_match");
   }
 
-  const titleScore = overlapScore(identity.title, product.title || product.name || "");
+  const titleScore = overlapScore(
+    [identity.title, identity.model, identity.collab, identity.silhouette].filter(Boolean).join(" "),
+    productTitle
+  );
   score += Math.round(titleScore * 25);
   if (titleScore >= 0.35) reasons.push("title_overlap");
 
-  if (identity.model && String(product.title || "").toLowerCase().includes(String(identity.model).toLowerCase().replace("air ", ""))) {
+  if (identity.model && normalizeProductText(productTitle).toLowerCase().includes(normalizeProductText(identity.model).toLowerCase().replace("air ", ""))) {
     score += 10;
     reasons.push("model_in_title");
+  } else if (identity.model && /\bjordan\s*1\b/i.test(productTitle) && /\bjordan\s*1\b/i.test(identity.model)) {
+    score += 8;
+    reasons.push("model_family");
   }
 
   return { score, reasons, rejected: false };
@@ -121,6 +165,7 @@ export function rejectReasonForListing(identity) {
   if (identity?.classification?.replica) return "replica_excluded";
   if (identity?.classification?.accessory) return "accessory_excluded";
   if (identity?.classification?.parts) return "incomplete_or_parts_excluded";
+  if (identity && /\b(deck|skateboard|poster|print)\b/i.test(identity.title || "")) return "accessory_excluded";
   return null;
 }
 
