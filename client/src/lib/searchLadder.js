@@ -37,6 +37,59 @@ export const MAX_LADDER_LISTING_REQUESTS = 4;
 /** Matches Scout Deal Pack capacity. Do not invent a separate pack count. */
 export const DEAL_PACK_CAPACITY = 6;
 
+const INTERNAL_REASON_RE = /^[a-z0-9_.:-]+$/i;
+
+export function customerFacingLadderReason(reason) {
+  const raw = String(reason || '').trim();
+  if (!raw) return '';
+  const separator = raw.indexOf(':');
+  const stage = separator >= 0 ? raw.slice(0, separator) : '';
+  const detail = separator >= 0 ? raw.slice(separator + 1) : raw;
+  const stageLabel = LADDER_STAGE_LABELS[stage] || '';
+
+  if (detail === 'no_verified_best_moves' || raw === 'no_verified_best_moves') {
+    return 'No verified Best Moves matched this hunt.';
+  }
+  if (detail === 'supplemented_from_mixed' || raw === 'best_move:supplemented_from_mixed') {
+    return 'Eligible listings from the first search were added to help fill the pack.';
+  }
+  if (raw === 'best_move_pack_underfilled' || detail === 'best_move_pack_underfilled') {
+    return 'Best Move did not fill the pack, so eligible listings from later stages were added.';
+  }
+  if (detail === 'no_suitable_verified_results' || raw === 'no_suitable_verified_results') {
+    if (stage === 'buy_now') return 'No eligible Buy It Now listings remained.';
+    if (stage === 'auction') return 'No eligible auction listings remained.';
+    if (stage === 'all') return 'No eligible listings remained in All Listings.';
+    return 'No suitable verified listings remained.';
+  }
+  if (detail === 'request_bound' || raw === 'request_bound') {
+    return stageLabel
+      ? `${stageLabel} search stopped at the hunt request limit.`
+      : 'Search stopped at the hunt request limit.';
+  }
+  if (detail === 'search_failed' || raw === 'search_failed' || /fail/i.test(detail)) {
+    return stageLabel ? `Live ${stageLabel} search did not complete.` : 'Live marketplace search did not complete.';
+  }
+  if (INTERNAL_REASON_RE.test(raw) && /[_:]/.test(raw)) {
+    return stageLabel
+      ? `${stageLabel} did not add more eligible listings.`
+      : 'A later search stage did not add more eligible listings.';
+  }
+  return raw;
+}
+
+export function customerFacingLadderReasons(reasons = []) {
+  const seen = new Set();
+  const out = [];
+  for (const reason of Array.isArray(reasons) ? reasons : []) {
+    const text = customerFacingLadderReason(reason);
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    out.push(text);
+  }
+  return out;
+}
+
 const REPLICA_RE = /\b(replica|unauthorized(?:\s+copy)?|counterfeit|fake|1\s*:\s*1|ua\s+batch)\b/i;
 const ACCESSORY_QUERY_RE = /\b(cable|cord|adapter|adaptor|charger|laces?|insole|box only|empty box|strap|band)\b/i;
 const ACCESSORY_TITLE_RE = /\b(replacement\s+laces?|laces only|insoles? only|empty box|box only)\b/i;
@@ -286,9 +339,9 @@ export function explainLadderOutcome({
   if (requestedMode !== 'best_move') {
     why = `You chose ${LADDER_STAGE_LABELS[requestedMode] || requestedMode}. Manual mode stays in place.`;
   } else if (stageReached !== 'best_move') {
-    const failed = reasons.filter(Boolean);
+    const failed = customerFacingLadderReasons(reasons);
     why = failed.length
-      ? `Best Move did not fill the deal pack (${failed.join('; ')}). Savvy Scout kept verified Best Moves first and added eligible listings from ${stageLabel} without changing your filters.`
+      ? `Best Move did not fill the deal pack. ${failed.join(' ')} Savvy Scout kept verified Best Moves first and added eligible listings from ${stageLabel} without changing your filters.`
       : `Best Move did not fill the deal pack, so Savvy Scout kept verified Best Moves first and added eligible listings from ${stageLabel} without changing your filters.`;
   }
 
@@ -320,6 +373,7 @@ export function explainLadderOutcome({
     packSummary,
     packCapacity,
     verifiedBestMoveCount,
+    customerReasons: customerFacingLadderReasons(reasons),
     live: !mock && stageReached !== 'market_awareness' && verifiedCount > 0,
   };
 }

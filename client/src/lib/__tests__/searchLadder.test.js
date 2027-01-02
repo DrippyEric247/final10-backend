@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import {
   DEAL_PACK_CAPACITY,
+  customerFacingLadderReason,
   dedupeListings,
   explainLadderOutcome,
   filterListingsForStage,
@@ -107,6 +108,7 @@ describe('Savvy Intelligent Search Ladder V1', () => {
     expect(result.items[0].packFill.verifiedBestMove).toBe(false);
     expect(result.items[0].packFill.badge).toMatch(/Buy It Now/);
     expect(result.explanation.why).toMatch(/Buy It Now/);
+    expect(result.explanation.why).not.toMatch(/best_move:|no_verified_best_moves|no_suitable_verified_results/);
     expect(result.explanation.packSummary).toMatch(/Partial deal pack/);
   });
 
@@ -449,6 +451,24 @@ describe('Savvy Intelligent Search Ladder V1', () => {
     expect(result.accounting.searchCount).toBe(1);
     expect(accounting.searchCount).toBe(1);
     expect(accounting.ladderRequests).toBeGreaterThan(1);
+  });
+
+  test('translates fallback reason codes into customer-facing language', () => {
+    expect(customerFacingLadderReason('best_move:no_verified_best_moves')).toBe(
+      'No verified Best Moves matched this hunt.'
+    );
+    expect(customerFacingLadderReason('best_move_pack_underfilled')).toMatch(/later stages/);
+    expect(customerFacingLadderReason('buy_now:no_suitable_verified_results')).toMatch(/Buy It Now/);
+    const explanation = explainLadderOutcome({
+      requestedMode: 'best_move',
+      stageReached: 'buy_now',
+      reasons: ['best_move:no_verified_best_moves', 'best_move_pack_underfilled'],
+      verifiedCount: 3,
+      verifiedBestMoveCount: 0,
+    });
+    expect(explanation.why).toMatch(/No verified Best Moves matched this hunt/);
+    expect(explanation.why).not.toMatch(/best_move:|no_verified_best_moves|best_move_pack_underfilled/);
+    expect(explanation.customerReasons.join(' ')).not.toMatch(/_/);
   });
 
   test('missing price or shipping evidence cannot satisfy a hard budget', () => {

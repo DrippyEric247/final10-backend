@@ -10,12 +10,10 @@ import { getConfidenceLabel, rankQuickSnipeListings } from '../../lib/quickSnipe
 import {
   explainOpportunityRank,
   filterSavvyOpportunities,
-  NO_SUITABLE_BEST_MOVE_MESSAGE,
   rankSavvyOpportunities,
   selectTripleBestMoves,
 } from '../../lib/bestMoveSelection';
 import DualBestMoveSlots from './DualBestMoveSlots';
-import MarketAwarenessPanel from '../search/MarketAwarenessPanel';
 import ListingCardImage from '../listings/ListingCardImage';
 import { NO_PERFECT_MATCH_MESSAGE } from '../../lib/bestMoveFallbackConfig';
 import { isBestMoveDisplayable, resolveDirectItemUrl } from '../../lib/bestMoveListingValidation';
@@ -824,34 +822,91 @@ export default function QuickSnipesSavvyResults({
     );
   }
 
-  if (mode !== 'best_move' && !ranked.length && !showFallbackCard && !heroDeal) {
-    return (
-      <div className="qscc-savvy-wrap qscc-glass rounded-2xl border border-violet-500/25 p-5 sm:p-8">
-        <div className="rounded-2xl border border-slate-600/40 bg-slate-900/40 px-5 py-8 text-center">
-          <div className="text-xs font-black tracking-[0.2em] uppercase text-violet-300 mb-2">Savvy Scout Report</div>
-          <h3 className="text-xl font-black text-white">
-            {mode === 'best_move' ? NO_SUITABLE_BEST_MOVE_MESSAGE : 'Scout is still scanning.'}
-          </h3>
-          <p className="text-sm text-slate-300 mt-2 max-w-lg mx-auto">
-            {mode === 'best_move'
-              ? 'Unrelated listings are not labeled as your Best Move. Try a more specific search, or create an alert for the next relevant deal.'
-              : 'Try another category or create an alert — Savvy Scout will notify you when a strong deal appears.'}
-          </p>
-        </div>
-      </div>
-    );
+  if (!ranked.length && !showFallbackCard && !heroDeal && !(mode === 'best_move' && (items || []).length)) {
+    return null;
   }
 
   return (
-    <div className="qscc-savvy-wrap qscc-glass rounded-2xl border border-violet-500/30 p-5 sm:p-8 shadow-[0_0_60px_rgba(139,92,246,0.12)]">
+    <div className="qscc-savvy-wrap qscc-glass rounded-2xl border border-violet-500/30 p-5 sm:p-8 shadow-[0_0_60px_rgba(139,92,246,0.12)]" data-hunt-section="packs">
       {banner ? (
         <div className="mb-4 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-100" role="status">
           {banner}
         </div>
       ) : null}
 
-      {searchQuery ? (
-        <MarketAwarenessPanel query={searchQuery} category={category} items={items} />
+      {resultsStale ? (
+        <p className="mb-4 text-xs text-amber-200">These results are from an earlier search and may not be current.</p>
+      ) : null}
+
+      {showFallbackCard ? (
+        <BestMoveFallbackCard
+          fallback={displayFallback}
+          liveTick={liveTick}
+          onMeaningfulView={onMeaningfulView}
+          saveAlert={saveAlert}
+          searchQuery={searchQuery}
+        />
+      ) : null}
+
+      {scoutPackEntries.length > 0 ? (
+        <section ref={opportunitiesRef} className="qscc-top-snipes scroll-mt-24 mb-4" aria-label="Savvy Deal Packs">
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <h4 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight">
+              Savvy Deal Packs
+            </h4>
+            <span className="text-xs font-bold text-slate-400">
+              {scoutPackEntries.length} listing{scoutPackEntries.length === 1 ? '' : 's'}
+            </span>
+          </div>
+          <p className="text-xs text-violet-200/85 mb-4">
+            Each pack contains up to six listings. Rarity reflects Final10 signals only — not a profit guarantee.
+          </p>
+          <ScoutDealDiscoveryResults
+            entries={scoutPackEntries}
+            liveTick={liveTick}
+            onSave={(item) => saveAlert(item, searchQuery)}
+            onPackOpened={(item) => onMeaningfulView(item, 'pack_open')}
+            renderListRow={(row) => (
+              <OpportunityCard
+                scored={
+                  row.scored || {
+                    item: row.item,
+                    risky: false,
+                    savings: 0,
+                    savingsPct: 0,
+                  }
+                }
+                liveTick={liveTick}
+                variant={row.bestMoveBadge ? 'hero' : 'snipe'}
+                onMeaningfulView={onMeaningfulView}
+                saveAlert={saveAlert}
+                openSeller={openSeller}
+                searchQuery={searchQuery}
+                index={0}
+              />
+            )}
+          />
+          {!showAllSnipes && hiddenSnipeCount > 0 ? (
+            <div className="mt-6 flex justify-center">
+              <button
+                type="button"
+                className="qscc-view-all-btn"
+                onClick={() => setShowAllSnipes(true)}
+              >
+                View All {headerStats.count} Opportunities
+              </button>
+            </div>
+          ) : (
+            <LoadMoreControls
+              hasMore={hasMore}
+              loadingMore={loadingMore}
+              loadMoreError={loadMoreError}
+              onLoadMore={onLoadMore}
+            />
+          )}
+        </section>
+      ) : mode !== 'best_move' && ranked.length === 1 ? (
+        <p className="text-sm text-slate-300 text-center py-2">1 opportunity found — scout is widening the search for more.</p>
       ) : null}
 
       {mode === 'best_move' && dualMoves ? (
@@ -929,81 +984,6 @@ export default function QuickSnipesSavvyResults({
         </div>
       </div>
       </details>
-
-      {resultsStale ? (
-        <p className="mb-4 text-xs text-amber-200">These results are from an earlier search and may not be current.</p>
-      ) : null}
-
-      {showFallbackCard ? (
-        <BestMoveFallbackCard
-          fallback={displayFallback}
-          liveTick={liveTick}
-          onMeaningfulView={onMeaningfulView}
-          saveAlert={saveAlert}
-          searchQuery={searchQuery}
-        />
-      ) : null}
-
-      {scoutPackEntries.length > 0 ? (
-        <section ref={opportunitiesRef} className="qscc-top-snipes scroll-mt-24 mb-4" aria-label="Savvy Deal Packs">
-          <div className="flex items-center justify-between gap-3 mb-2">
-            <h4 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight">
-              Savvy Deal Packs
-            </h4>
-            <span className="text-xs font-bold text-slate-400">
-              {scoutPackEntries.length} listing{scoutPackEntries.length === 1 ? '' : 's'}
-            </span>
-          </div>
-          <p className="text-xs text-violet-200/85 mb-4">
-            Each pack contains up to six listings. Rarity reflects Final10 signals only — not a profit guarantee.
-          </p>
-          <ScoutDealDiscoveryResults
-            entries={scoutPackEntries}
-            liveTick={liveTick}
-            onSave={(item) => saveAlert(item, searchQuery)}
-            onPackOpened={(item) => onMeaningfulView(item, 'pack_open')}
-            renderListRow={(row) => (
-              <OpportunityCard
-                scored={
-                  row.scored || {
-                    item: row.item,
-                    risky: false,
-                    savings: 0,
-                    savingsPct: 0,
-                  }
-                }
-                liveTick={liveTick}
-                variant={row.bestMoveBadge ? 'hero' : 'snipe'}
-                onMeaningfulView={onMeaningfulView}
-                saveAlert={saveAlert}
-                openSeller={openSeller}
-                searchQuery={searchQuery}
-                index={0}
-              />
-            )}
-          />
-          {!showAllSnipes && hiddenSnipeCount > 0 ? (
-            <div className="mt-6 flex justify-center">
-              <button
-                type="button"
-                className="qscc-view-all-btn"
-                onClick={() => setShowAllSnipes(true)}
-              >
-                View All {headerStats.count} Opportunities
-              </button>
-            </div>
-          ) : (
-            <LoadMoreControls
-              hasMore={hasMore}
-              loadingMore={loadingMore}
-              loadMoreError={loadMoreError}
-              onLoadMore={onLoadMore}
-            />
-          )}
-        </section>
-      ) : mode !== 'best_move' && ranked.length === 1 ? (
-        <p className="text-sm text-slate-300 text-center py-2">1 opportunity found — scout is widening the search for more.</p>
-      ) : null}
 
       {mode === 'best_move' && showAllSnipes ? (
         <section ref={opportunitiesRef} className="qscc-top-snipes scroll-mt-24 mt-8" aria-label="All Savvy Opportunities">

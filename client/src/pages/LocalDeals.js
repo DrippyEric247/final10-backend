@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { listingModeForReachedStage, useSearchLadderListings } from '../hooks/useSearchLadderListings';
 import SearchLadderStatus from '../components/deals/SearchLadderStatus';
+import MarketAwarenessPanel from '../components/search/MarketAwarenessPanel';
 import { emitBattlePassAction } from '../lib/battlePassActionBus';
 import { trackLocalDealsSearch } from '../lib/api';
 import { recordDealView } from '../lib/final10PowerEngine';
@@ -1257,13 +1258,6 @@ const LocalDeals = () => {
               }}
             />
           ) : null}
-          {huntStage === 'results' && hasSearchContext && ladderExplanation ? (
-            <SearchLadderStatus
-              explanation={ladderExplanation}
-              query={query}
-              showDealAlert={ladderStageReached === 'market_awareness' || visibleItems.length === 0}
-            />
-          ) : null}
         {huntStage === 'results' && hasSearchContext ? (
             <QuickSnipesSavvyResults
               key={huntSessionKey}
@@ -1287,6 +1281,73 @@ const LocalDeals = () => {
             />
           ) : null}
         </section>
+
+        {huntStage === 'results' && listings.isLoading && hasSearchContext && visibleItems.length === 0 ? (
+          <LoadingState
+            variant="inline"
+            label={huntLaneLoadingMessage || 'Scanning live market lanes…'}
+            className="text-left items-stretch qscc-glass border-slate-600/40"
+          />
+        ) : null}
+        {huntStage === 'results' && listings.error ? (
+          <ErrorState
+            title="Market search unavailable"
+            description="We couldn’t reach listings right now. Check your connection or try again."
+            error={listings.error}
+            onRetry={() => void listings.refetch()}
+            retryLabel="Retry search"
+            className="text-left items-stretch"
+          />
+        ) : null}
+        {huntStage === 'results' && !listings.isLoading && !listings.error && hasSearchContext && visibleItems.length === 0 && !fallbackBestMove && !externalFallbackQuery.isLoading ? (
+          <div className="qscc-glass border border-slate-600/40 rounded-2xl p-5 sm:p-6 space-y-4" data-hunt-section="no-results">
+            <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-4">
+              <div className="text-xs font-black tracking-[0.2em] uppercase text-amber-200 mb-2">Savvy Scout scanning</div>
+              <h4 className="text-xl font-black text-white">
+                No suitable verified listings remained for this hunt.
+              </h4>
+              <p className="text-sm text-slate-200 mt-2">
+                Your filters were kept. Market Awareness below is non-live guidance. You can create a Deal Alert or start a different hunt.
+              </p>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {[
+                { label: "🔥 Trending Gaming", q: "ps5 gaming pc deals" },
+                { label: "🔥 Trending Tech", q: "iphone airpods apple watch deals" },
+                { label: "🔥 Trending Automotive", q: "bmw wheels b58 exhaust deals" },
+              ].map((x) => (
+                <button
+                  key={x.label}
+                  type="button"
+                  className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-3 text-left text-sm font-bold text-violet-100 hover:bg-violet-500/15"
+                  onClick={() => runHunt(x.q, "emergency_wow", { loadingMessage: `Launching ${x.label.replace("🔥 ", "")} hunt...` })}
+                >
+                  {x.label}
+                </button>
+              ))}
+            </div>
+            <div>
+              <button type="button" className="f10-state__retry" onClick={() => void listings.refetch()}>
+                Refresh results
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {huntStage === 'results' && hasSearchContext && ladderExplanation ? (
+          <div data-hunt-section="ladder">
+            <SearchLadderStatus
+              explanation={ladderExplanation}
+              query={query}
+              showDealAlert={ladderStageReached === 'market_awareness' || visibleItems.length === 0}
+            />
+          </div>
+        ) : null}
+        {huntStage === 'results' && hasSearchContext && query ? (
+          <div data-hunt-section="market-awareness">
+            <MarketAwarenessPanel query={query} category={categoryId} items={visibleItems} />
+          </div>
+        ) : null}
 
         {huntStage === 'results' ? (
         <details className="savvy-hunt-secondary">
@@ -1333,58 +1394,6 @@ const LocalDeals = () => {
             className="text-left items-stretch qscc-glass border-slate-600/40"
           />
         ) : null}
-        {huntStage === 'results' && listings.isLoading && hasSearchContext && visibleItems.length === 0 ? (
-          <LoadingState
-            variant="inline"
-            label={huntLaneLoadingMessage || 'Scanning live market lanes…'}
-            className="text-left items-stretch qscc-glass border-slate-600/40"
-          />
-        ) : null}
-        {huntStage === 'results' && listings.error ? (
-          <ErrorState
-            title="Market search unavailable"
-            description="We couldn’t reach listings right now. Check your connection or try again."
-            error={listings.error}
-            onRetry={() => void listings.refetch()}
-            retryLabel="Retry search"
-            className="text-left items-stretch"
-          />
-        ) : null}
-        {huntStage === 'results' && !listings.isLoading && !listings.error && hasSearchContext && visibleItems.length === 0 && !fallbackBestMove && !externalFallbackQuery.isLoading ? (
-          <div className="qscc-glass border border-slate-600/40 rounded-2xl p-5 sm:p-6 space-y-4">
-            <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-4">
-              <div className="text-xs font-black tracking-[0.2em] uppercase text-amber-200 mb-2">Savvy Scout scanning</div>
-              <h4 className="text-xl font-black text-white">
-                No suitable verified listings remained for this hunt.
-              </h4>
-              <p className="text-sm text-slate-200 mt-2">
-                Your filters were kept. Market Awareness below is non-live guidance. You can create a Deal Alert or start a different hunt.
-              </p>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {[
-                { label: "🔥 Trending Gaming", q: "ps5 gaming pc deals" },
-                { label: "🔥 Trending Tech", q: "iphone airpods apple watch deals" },
-                { label: "🔥 Trending Automotive", q: "bmw wheels b58 exhaust deals" },
-              ].map((x) => (
-                <button
-                  key={x.label}
-                  type="button"
-                  className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-3 text-left text-sm font-bold text-violet-100 hover:bg-violet-500/15"
-                  onClick={() => runHunt(x.q, "emergency_wow", { loadingMessage: `Launching ${x.label.replace("🔥 ", "")} hunt...` })}
-                >
-                  {x.label}
-                </button>
-              ))}
-            </div>
-            <div>
-              <button type="button" className="f10-state__retry" onClick={() => void listings.refetch()}>
-                Refresh results
-              </button>
-            </div>
-          </div>
-        ) : null}
-
         {boostExhaustedOpen ? (
           <div
             className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 px-4"
