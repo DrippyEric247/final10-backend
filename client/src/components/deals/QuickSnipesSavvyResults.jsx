@@ -701,11 +701,28 @@ export default function QuickSnipesSavvyResults({
     [showAllSnipes, snipeDeals]
   );
   const hiddenSnipeCount = Math.max(0, snipeDeals.length - INITIAL_SNIPE_VISIBLE);
-  const showFallbackCard = mode === 'best_move' && ranked.length === 0 && Boolean(displayFallback?.item);
+  const showFallbackCard = mode === 'best_move' && !(items || []).length && Boolean(displayFallback?.item);
 
   const headerPool = mode === 'best_move' ? savvyRanked : ranked;
   const scoutPackEntries = useMemo(() => {
     const rows = [];
+    if (mode === 'best_move') {
+      const seen = new Set();
+      (items || []).forEach((item) => {
+        const key = String(item?.itemId ?? item?.id ?? '');
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        rows.push({
+          key,
+          item,
+          scored: { item, bestMoveScore: 0 },
+          bestMoveBadge: item?.packFill?.verifiedBestMove
+            ? 'Verified Best Move'
+            : item?.packFill?.badge || 'General listing',
+        });
+      });
+      return rows;
+    }
     if (heroDeal) {
       rows.push({
         key: String(heroDeal.item.itemId ?? heroDeal.item.id ?? ''),
@@ -723,12 +740,12 @@ export default function QuickSnipesSavvyResults({
       });
     });
     return rows.filter((r) => r.key);
-  }, [heroDeal, showAllSnipes, snipeDeals, visibleSnipes]);
+  }, [heroDeal, items, mode, showAllSnipes, snipeDeals, visibleSnipes]);
 
   const headerStats = useMemo(() => {
     const n =
       mode === 'best_move'
-        ? headerPool.length
+        ? (items || []).length || headerPool.length
         : ranked.length || (displayFallback?.item ? 1 : 0);
     if (!n) return { count: 0, lowComp: false, searchStrength: null };
     const knownBids = headerPool.filter(
@@ -740,7 +757,7 @@ export default function QuickSnipesSavvyResults({
       lowComp: knownBids.length > 0 && lowBids / knownBids.length >= 0.38,
       searchStrength: getSearchStrengthLabel(n),
     };
-  }, [mode, headerPool, ranked.length, displayFallback?.item]);
+  }, [mode, headerPool, items, ranked.length, displayFallback?.item]);
 
   const saveAlert = useCallback(async (item, alertQuery = '') => {
     try {
