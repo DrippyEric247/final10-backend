@@ -281,6 +281,8 @@ export function listingToDealIntelligence(rawItem, options = {}) {
       sizeAmbiguous: Boolean(listingIdentity.sizeAmbiguous),
       sizeReason: listingIdentity.sizeReason,
       category: textOrNull(enriched.categoryPath || enriched.categoryName || enriched.primaryCategoryName || enriched.category) || listingIdentity.category,
+      brand: listingIdentity.brand || textOrNull(enriched.brand),
+      model: listingIdentity.model || textOrNull(enriched.model),
       shippingSummary: textOrNull(enriched.shippingSummary),
       shippingCost: shipping,
       freeShipping: Boolean(enriched.freeShipping || enriched.shippingFree || shipping === 0),

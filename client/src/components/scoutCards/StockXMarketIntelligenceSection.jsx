@@ -37,6 +37,9 @@ function variantCopy(intel) {
   if (reason === "size_system_unconfirmed") {
     return "Size system (men/women/youth) was not confirmed, so another size's quote was not used.";
   }
+  if (reason === "ambiguous_conflicting_size") {
+    return "Listing size evidence conflicts, so a size-specific quote was not attached.";
+  }
   if (reason === "size_mismatch") {
     return "The confirmed listing size did not match a StockX variant. Other sizes were not used.";
   }

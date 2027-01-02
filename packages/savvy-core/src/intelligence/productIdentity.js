@@ -1,6 +1,8 @@
 const RULES = [
   { re: /\bplaystation\s*5\b|\bps5\b/i, brand: "Sony", model: "PlayStation 5", category: "electronics" },
   { re: /\bjordan\s*4\b|\baj4\b/i, brand: "Jordan", model: "Air Jordan 4", category: "sneakers" },
+  { re: /\b(?:air\s*)?jordan\s*1\b.*\b(high|hi)\b|\b(high|hi)\b.*\b(?:air\s*)?jordan\s*1\b|\baj1\b.*\b(high|hi)\b/i, brand: "Jordan", model: "Air Jordan 1 High", category: "sneakers" },
+  { re: /\b(?:air\s*)?jordan\s*1\b.*\blow\b|\blow\b.*\b(?:air\s*)?jordan\s*1\b|\baj1\b.*\blow\b/i, brand: "Jordan", model: "Air Jordan 1 Low", category: "sneakers" },
   { re: /\bjordan\s*1\b|\baj1\b/i, brand: "Jordan", model: "Air Jordan 1", category: "sneakers" },
   { re: /\bjordan\s*11\b|\baj11\b/i, brand: "Jordan", model: "Air Jordan 11", category: "sneakers" },
   { re: /\bdunk\s+low\b/i, brand: "Nike", model: "Dunk Low", category: "sneakers" },
