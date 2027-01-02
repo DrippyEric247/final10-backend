@@ -11,6 +11,7 @@ import {
 } from "../data/smartCoachMessages";
 
 const STORAGE_KEY = "f10_smart_coach_delivery_v1";
+const SESSION_DISMISS_KEY = "f10_smart_coach_session_dismissed_v1";
 const SESSION_LIMIT = 4;
 const GLOBAL_COOLDOWN_MS = 3 * 60 * 1000;
 const SIGNAL_EVENT = "f10:smart-coach-signal";
@@ -54,6 +55,25 @@ function safeDeliveryState(): DeliveryStats {
     };
   } catch {
     return { lastAnyShownAt: 0, messages: {}, sessionShownTotal: 0, impressions: [], clicks: [] };
+  }
+}
+
+function readSessionDismissed(): Set<string> {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(SESSION_DISMISS_KEY) || "[]");
+    return new Set(Array.isArray(raw) ? raw.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function markSessionDismissed(messageId: string) {
+  try {
+    const next = readSessionDismissed();
+    next.add(messageId);
+    sessionStorage.setItem(SESSION_DISMISS_KEY, JSON.stringify([...next]));
+  } catch {
+    /* ignore */
   }
 }
 
@@ -243,6 +263,7 @@ export function useSmartCoach(enabled: boolean) {
     const eligibleTriggerIds = computeEligibleTriggers(behavior);
     const eligible = SMART_COACH_MESSAGE_CONFIG.filter((m) => eligibleTriggerIds.has(m.triggerId))
       .filter((m) => {
+        if (readSessionDismissed().has(m.id)) return false;
         const stats = delivery.messages[m.id] || { shownCount: 0, lastShownAt: 0, sessionShown: 0 };
         if (stats.shownCount >= m.maxFrequency) return false;
         if (now - stats.lastShownAt < m.cooldownMs) return false;
@@ -272,7 +293,10 @@ export function useSmartCoach(enabled: boolean) {
   }, [deliveryCandidate]);
 
   const dismissActiveMessage = useCallback(() => {
-    setActiveMessage(null);
+    setActiveMessage((current) => {
+      if (current?.id) markSessionDismissed(current.id);
+      return null;
+    });
   }, []);
 
   const onMessageAction = useCallback(() => {
@@ -288,6 +312,7 @@ export function useSmartCoach(enabled: boolean) {
     delivery.clicks.push({ messageId: activeMessage.id, ts: Date.now(), variant: "A", action });
     delivery.clicks = delivery.clicks.slice(-200);
     saveDeliveryState(delivery);
+    markSessionDismissed(activeMessage.id);
     setActiveMessage(null);
   }, [activeMessage, navigate, updateBehavior]);
 

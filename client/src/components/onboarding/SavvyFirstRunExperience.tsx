@@ -2,12 +2,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { POWER_TOAST_EVENT } from "../../lib/final10PowerFeedback";
 import { FTUE_ACTION_EVENT } from "../../lib/ftueConfig";
+import {
+  NOTICE_FADE_MS,
+  NOTICE_VISIBLE_MS,
+  claimMomentumReminderThisTab,
+  claimScanPromptThisTab,
+  dismissMomentumReminderThisTab,
+  dismissScanPromptThisTab,
+  hasCompletedFirstScan,
+  hasSeenFirstPoints,
+  markFirstPointsSeen,
+  recordPostRewardAction,
+  remainingStatusRewardActions,
+  statusRewardReminderCopy,
+} from "../../lib/firstRunNoticeSession";
 import { SavvyPointsIcon } from "../rewards/SavvyPointsIcon";
 import type { AuthUser } from "../../context/AuthContext";
 import "../../styles/SavvyFirstRunExperience.css";
 
 const FIRST_RUN_DONE_KEY = "f10_first_run_savvy_done_v1";
-const FIRST_POINTS_SEEN_KEY = "f10_first_points_seen_v1";
 const POST_BOOT_EVENT = "f10:startup-boot-complete";
 const BALANCE_NOTICE_SEEN_KEY = "f10_savvy_balance_notice_seen_v1";
 const BALANCE_NOTICE_MS = 15000;
@@ -27,6 +40,7 @@ function claimBalanceNotice() {
 }
 
 type Stage = "idle" | "post_boot" | "cards" | "done";
+type NoticePhase = "hidden" | "visible" | "fading";
 
 const CARD_CONTENT = [
   {
@@ -49,8 +63,7 @@ const CARD_CONTENT = [
   },
 ];
 
-function shouldRunForUser(user: unknown) {
-  if (!user) return false;
+function firstRunStillPending() {
   try {
     return localStorage.getItem(FIRST_RUN_DONE_KEY) !== "1";
   } catch {
@@ -63,22 +76,26 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
   const [stage, setStage] = useState<Stage>("idle");
   const [postBootStep, setPostBootStep] = useState<1 | 2>(1);
   const [cardIdx, setCardIdx] = useState(0);
-  const [showFirstActionGuide, setShowFirstActionGuide] = useState(false);
+  const [scanPrompt, setScanPrompt] = useState<NoticePhase>("hidden");
   const [showFirstRewardMessage, setShowFirstRewardMessage] = useState(false);
-  const [showMomentum, setShowMomentum] = useState(false);
+  const [momentum, setMomentum] = useState<NoticePhase>("hidden");
+  const [remainingActions, setRemainingActions] = useState(() => remainingStatusRewardActions());
   const [balanceNotice, setBalanceNotice] = useState<"hidden" | "visible" | "fading">("hidden");
   const [showYoureInMoment, setShowYoureInMoment] = useState(false);
-  const postRewardActionCountRef = useRef(0);
-  const firstRewardSeenRef = useRef(false);
+  const firstRewardSeenRef = useRef(hasSeenFirstPoints());
   const noticesRef = useRef<HTMLDivElement>(null);
+  const scanPromptStartedRef = useRef(false);
+  const momentumStartedRef = useRef(false);
 
   // Reward and balance updates replace the auth object. Keep the current
   // first-run flow alive after finishing the cards until the account changes.
   const account = user ? user.id ?? user._id ?? true : null;
-  const active = useMemo(() => shouldRunForUser(account), [account]);
+  const firstRunPending = useMemo(() => Boolean(account) && firstRunStillPending(), [account]);
+  const signedIn = Boolean(account);
+
   useEffect(() => {
     const notices = noticesRef.current;
-    if (!active || !notices || typeof ResizeObserver === "undefined") return;
+    if (!signedIn || !notices || typeof ResizeObserver === "undefined") return;
     const rootStyle = document.documentElement.style;
     const sync = () => {
       const height = notices.offsetHeight;
@@ -95,7 +112,7 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
       observer.disconnect();
       rootStyle.removeProperty("--f10-first-run-notices-clearance");
     };
-  }, [active]);
+  }, [signedIn, scanPrompt, momentum, balanceNotice, showFirstRewardMessage, showYoureInMoment]);
 
   const showBalanceNotice = useCallback(() => {
     if (claimBalanceNotice()) setBalanceNotice("visible");
@@ -104,16 +121,57 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
     setBalanceNotice((current) => current === "visible" ? "fading" : current);
   }, []);
 
+  const hideScanPrompt = useCallback((persist: boolean) => {
+    if (persist) dismissScanPromptThisTab();
+    setScanPrompt((current) => (current === "visible" ? "fading" : current === "fading" ? current : "hidden"));
+  }, []);
+
+  const hideMomentum = useCallback((persist: boolean) => {
+    if (persist) dismissMomentumReminderThisTab();
+    setMomentum((current) => (current === "visible" ? "fading" : current === "fading" ? current : "hidden"));
+  }, []);
+
+  const startScanPrompt = useCallback(() => {
+    if (scanPromptStartedRef.current) return;
+    if (!claimScanPromptThisTab()) return;
+    scanPromptStartedRef.current = true;
+    setScanPrompt("visible");
+  }, []);
+
+  const startMomentumReminder = useCallback(() => {
+    if (momentumStartedRef.current) return;
+    if (!claimMomentumReminderThisTab()) return;
+    momentumStartedRef.current = true;
+    setRemainingActions(remainingStatusRewardActions());
+    setMomentum("visible");
+  }, []);
+
   useEffect(() => {
-    if (!active || balanceNotice === "hidden") return;
+    if (!signedIn || balanceNotice === "hidden") return;
     const timer = balanceNotice === "visible"
       ? window.setTimeout(dismissBalanceNotice, BALANCE_NOTICE_MS)
       : window.setTimeout(() => setBalanceNotice("hidden"), BALANCE_NOTICE_FADE_MS);
     return () => window.clearTimeout(timer);
-  }, [active, balanceNotice, dismissBalanceNotice]);
+  }, [signedIn, balanceNotice, dismissBalanceNotice]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!signedIn || scanPrompt === "hidden") return;
+    const timer = scanPrompt === "visible"
+      ? window.setTimeout(() => hideScanPrompt(true), NOTICE_VISIBLE_MS)
+      : window.setTimeout(() => setScanPrompt("hidden"), NOTICE_FADE_MS);
+    return () => window.clearTimeout(timer);
+  }, [signedIn, scanPrompt, hideScanPrompt]);
+
+  useEffect(() => {
+    if (!signedIn || momentum === "hidden") return;
+    const timer = momentum === "visible"
+      ? window.setTimeout(() => hideMomentum(true), NOTICE_VISIBLE_MS)
+      : window.setTimeout(() => setMomentum("hidden"), NOTICE_FADE_MS);
+    return () => window.clearTimeout(timer);
+  }, [signedIn, momentum, hideMomentum]);
+
+  useEffect(() => {
+    if (!firstRunPending) return;
     const onBoot = () => {
       setStage("post_boot");
       setPostBootStep(1);
@@ -126,28 +184,29 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
     };
     window.addEventListener(POST_BOOT_EVENT, onBoot);
     return () => window.removeEventListener(POST_BOOT_EVENT, onBoot);
-  }, [active]);
+  }, [firstRunPending]);
 
   useEffect(() => {
-    if (!active) return;
-    if (stage !== "done") return;
+    if (!signedIn) return;
+    if (firstRunPending && stage !== "done") return;
+    startScanPrompt();
+    startMomentumReminder();
+    if (!firstRunPending) return undefined;
     setShowYoureInMoment(true);
     const t = window.setTimeout(() => setShowYoureInMoment(false), 2100);
-    setShowFirstActionGuide(true);
     return () => window.clearTimeout(t);
-  }, [active, stage]);
+  }, [signedIn, firstRunPending, stage, startScanPrompt, startMomentumReminder]);
 
   useEffect(() => {
-    if (!active) return;
-    if (!showFirstActionGuide) return;
+    if (!signedIn || scanPrompt !== "visible") return;
     const scannerLink = document.querySelector("a[href='/scanner']");
     if (!scannerLink) return;
     scannerLink.classList.add("savvy-firstrun-highlight");
     return () => scannerLink.classList.remove("savvy-firstrun-highlight");
-  }, [active, showFirstActionGuide]);
+  }, [signedIn, scanPrompt]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!signedIn) return;
     let rewardTimer: number | undefined;
     let reinforcementTimer: number | undefined;
     const onPointsEarned = (evt: Event) => {
@@ -156,14 +215,10 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
       if (!Number.isFinite(pts) || pts <= 0) return;
       if (firstRewardSeenRef.current) return;
       firstRewardSeenRef.current = true;
-      try {
-        localStorage.setItem(FIRST_POINTS_SEEN_KEY, "1");
-      } catch {
-        /* ignore */
-      }
-      setShowFirstActionGuide(false);
+      markFirstPointsSeen();
+      hideScanPrompt(true);
       setShowFirstRewardMessage(true);
-      setShowMomentum(true);
+      startMomentumReminder();
       rewardTimer = window.setTimeout(() => setShowFirstRewardMessage(false), 3000);
       reinforcementTimer = window.setTimeout(showBalanceNotice, 45000);
     };
@@ -173,23 +228,40 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
       if (rewardTimer != null) window.clearTimeout(rewardTimer);
       if (reinforcementTimer != null) window.clearTimeout(reinforcementTimer);
     };
-  }, [active, showBalanceNotice]);
+  }, [signedIn, hideScanPrompt, showBalanceNotice, startMomentumReminder]);
 
   useEffect(() => {
-    if (!active) return;
-    const onAction = () => {
-      if (!firstRewardSeenRef.current) return;
-      postRewardActionCountRef.current += 1;
-      if (postRewardActionCountRef.current >= 2) {
-        setShowMomentum(false);
+    if (!signedIn) return;
+    const onAction = (evt: Event) => {
+      const type = String((evt as CustomEvent<{ type?: string }>).detail?.type || "");
+      if (type === "scan" || hasCompletedFirstScan()) {
+        hideScanPrompt(true);
+      }
+      if (!firstRewardSeenRef.current && !hasSeenFirstPoints()) return;
+      firstRewardSeenRef.current = true;
+      const nextCount = recordPostRewardAction();
+      const remaining = Math.max(0, 2 - nextCount);
+      setRemainingActions(remaining);
+      if (remaining <= 0) {
+        hideMomentum(true);
         showBalanceNotice();
       }
     };
     window.addEventListener(FTUE_ACTION_EVENT, onAction);
     return () => window.removeEventListener(FTUE_ACTION_EVENT, onAction);
-  }, [active, showBalanceNotice]);
+  }, [signedIn, hideScanPrompt, hideMomentum, showBalanceNotice]);
 
-  if (!active) return null;
+  useEffect(() => {
+    if (!signedIn) return;
+    const onStorage = () => {
+      if (hasCompletedFirstScan()) hideScanPrompt(true);
+      setRemainingActions(remainingStatusRewardActions());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [signedIn, hideScanPrompt]);
+
+  if (!signedIn) return null;
 
   const finishCards = () => {
     try {
@@ -200,9 +272,11 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
     setStage("done");
   };
 
+  const cardsOpen = firstRunPending && (stage === "post_boot" || stage === "cards");
+
   return (
     <>
-      {stage === "post_boot" ? (
+      {firstRunPending && stage === "post_boot" ? (
         <div className="savvy-firstrun-overlay" role="dialog" aria-modal="true">
           <div className="savvy-firstrun-postboot">
             {postBootStep === 1 ? (
@@ -218,7 +292,7 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
         </div>
       ) : null}
 
-      {stage === "cards" ? (
+      {firstRunPending && stage === "cards" ? (
         <div className="savvy-firstrun-overlay" role="dialog" aria-modal="true">
           <div className="savvy-firstrun-card-shell">
             <button className="savvy-firstrun-skip" onClick={finishCards} type="button">
@@ -269,16 +343,31 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
         </div>
       ) : null}
 
+      {!cardsOpen ? (
       <div className="savvy-firstrun-notices" ref={noticesRef}>
-      {showFirstActionGuide ? (
-        <div className="savvy-firstrun-hint">
-          <div className="savvy-firstrun-hint-title">Scan your first deal to start your run and build position</div>
+      {scanPrompt !== "hidden" ? (
+        <div
+          className={`savvy-firstrun-hint${scanPrompt === "fading" ? " is-fading" : ""}`}
+          aria-hidden={scanPrompt === "fading" ? true : undefined}
+        >
+          <div className="savvy-firstrun-hint-copy">
+            <div className="savvy-firstrun-hint-title">Scan your first deal to start your run and build position</div>
+            <button
+              type="button"
+              className="savvy-firstrun-hint-btn"
+              onClick={() => navigate("/scanner")}
+            >
+              Open scanner
+            </button>
+          </div>
           <button
             type="button"
-            className="savvy-firstrun-hint-btn"
-            onClick={() => navigate("/scanner")}
+            className="savvy-firstrun-notice-close"
+            aria-label="Dismiss first scan reminder"
+            disabled={scanPrompt === "fading"}
+            onClick={() => hideScanPrompt(true)}
           >
-            Open scanner
+            ×
           </button>
         </div>
       ) : null}
@@ -293,8 +382,23 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
         </div>
       ) : null}
 
-      {showMomentum ? (
-        <div className="savvy-firstrun-momentum">Complete 2 more actions to lock your first status reward</div>
+      {momentum !== "hidden" && remainingActions > 0 ? (
+        <div
+          className={`savvy-firstrun-momentum${momentum === "fading" ? " is-fading" : ""}`}
+          role="status"
+          aria-hidden={momentum === "fading" ? true : undefined}
+        >
+          <div>{statusRewardReminderCopy(remainingActions)}</div>
+          <button
+            type="button"
+            className="savvy-firstrun-notice-close"
+            aria-label="Dismiss status reward reminder"
+            disabled={momentum === "fading"}
+            onClick={() => hideMomentum(true)}
+          >
+            ×
+          </button>
+        </div>
       ) : null}
 
       {balanceNotice !== "hidden" ? (
@@ -321,7 +425,7 @@ export default function SavvyFirstRunExperience({ user }: { user: AuthUser | nul
         </div>
       ) : null}
       </div>
+      ) : null}
     </>
   );
 }
-
